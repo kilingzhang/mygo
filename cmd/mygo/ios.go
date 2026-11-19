@@ -785,6 +785,20 @@ func checkPrivateAPIs(bin string) error {
 	return nil
 }
 
+type iosSigningMode int
+
+const (
+	iosSignWithProfile iosSigningMode = iota
+	iosSignAdHoc
+)
+
+func iosSigningModeFor(simulator bool, opts buildOptions) iosSigningMode {
+	if simulator || opts.iosUnsigned {
+		return iosSignAdHoc
+	}
+	return iosSignWithProfile
+}
+
 // buildIOS builds the app for iOS: a signed .ipa for devices (and the App
 // Store), or with simulator an .app for the simulator.
 func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
@@ -797,8 +811,9 @@ func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	signingMode := iosSigningModeFor(simulator, opts)
 	var prof *profile
-	if !simulator {
+	if signingMode == iosSignWithProfile {
 		// Before building: no point building for a profile that isn't there.
 		if prof, err = signingProfile(c, exts); err != nil {
 			return nil, err
@@ -823,6 +838,10 @@ func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
 	if err == nil {
 		tk.set("signing")
 		switch {
+		case signingMode == iosSignAdHoc:
+			// An enclosing Xcode build replaces this ad-hoc signature with a
+			// distribution signature and provisioning profile.
+			err = signAdHoc(bundle)
 		case simulator:
 			err = signForSimulator(bundle)
 		case prof != nil:
