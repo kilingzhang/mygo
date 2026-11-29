@@ -25,26 +25,31 @@ type iosExtension struct {
 }
 
 // iosExtensions reads the extensions of c's ios.extensions for the app dc
-// bundles, c's or its development app.
-func iosExtensions(c, dc *Config) ([]*iosExtension, error) {
+// bundles, c's or its development app. The simulator reads the SimulatorPath
+// of an extension that has one, built for it.
+func iosExtensions(c, dc *Config, simulator bool) ([]*iosExtension, error) {
 	var out []*iosExtension
 	for i, e := range c.IOS.Extensions {
-		src := c.path(e.Path)
+		rel := e.Path
+		if simulator && e.SimulatorPath != "" {
+			rel = e.SimulatorPath
+		}
+		src := c.path(rel)
 		raw, err := os.ReadFile(filepath.Join(src, "Info.plist"))
 		if err != nil {
-			return nil, fmt.Errorf("ios.extensions[%d]: %s is not a built app extension: %v", i, e.Path, err)
+			return nil, fmt.Errorf("ios.extensions[%d]: %s is not a built app extension: %v", i, rel, err)
 		}
 		js, err := plistToJSON(raw)
 		if err != nil {
-			return nil, fmt.Errorf("ios.extensions[%d]: %s's Info.plist: %v", i, e.Path, err)
+			return nil, fmt.Errorf("ios.extensions[%d]: %s's Info.plist: %v", i, rel, err)
 		}
 		var info struct{ CFBundleIdentifier string }
 		if err := json.Unmarshal(js, &info); err != nil {
-			return nil, fmt.Errorf("ios.extensions[%d]: %s's Info.plist: %v", i, e.Path, err)
+			return nil, fmt.Errorf("ios.extensions[%d]: %s's Info.plist: %v", i, rel, err)
 		}
 		id, err := extensionIdentifier(c.Identifier, dc.Identifier, info.CFBundleIdentifier)
 		if err != nil {
-			return nil, fmt.Errorf("ios.extensions[%d]: %s: %v", i, e.Path, err)
+			return nil, fmt.Errorf("ios.extensions[%d]: %s: %v", i, rel, err)
 		}
 		out = append(out, &iosExtension{src: src, name: filepath.Base(src), srcID: info.CFBundleIdentifier, id: id, config: e})
 	}

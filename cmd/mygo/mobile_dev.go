@@ -112,7 +112,7 @@ func (s *devSession) buildAndLaunchMobile(ctx context.Context, t *task, running 
 		if err != nil {
 			return nil, sum, err
 		}
-		if exts, err = iosExtensions(c, dc); err != nil {
+		if exts, err = iosExtensions(c, dc, !s.device.physical); err != nil {
 			return nil, sum, err
 		}
 		if s.device.physical {

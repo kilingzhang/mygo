@@ -202,9 +202,10 @@ func TestIOSExtensionsRead(t *testing.T) {
 		return plistBytes(map[string]any{"CFBundleIdentifier": id, "CFBundlePackageType": "XPC!"})
 	}
 	writeBytes(t, filepath.Join(dir, "build", "Tunnel.appex", "Info.plist"), plist("com.example.vpn.tunnel"))
+	writeBytes(t, filepath.Join(dir, "build", "simulator", "Tunnel.appex", "Info.plist"), plist("com.example.vpn.tunnel"))
 	writeBytes(t, filepath.Join(dir, "build", "Other.appex", "Info.plist"), plist("com.other.tunnel"))
 	c := &Config{root: dir, Identifier: "com.example.vpn", IOS: IOS{Extensions: []IOSExtension{{Path: "build/Tunnel.appex"}}}}
-	exts, err := iosExtensions(c, devConfig(c))
+	exts, err := iosExtensions(c, devConfig(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,13 +219,65 @@ func TestIOSExtensionsRead(t *testing.T) {
 	if got := string(mustRead(t, filepath.Join(bundle, "PlugIns", "Tunnel.appex", "Info.plist"))); !strings.Contains(got, "com.example.vpn.dev.tunnel") {
 		t.Errorf("the development app's extension: %s", got)
 	}
+	c.IOS.Extensions = []IOSExtension{{Path: "build/Tunnel.appex", SimulatorPath: "build/simulator/Tunnel.appex"}}
+	exts, err = iosExtensions(c, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "build", "simulator", "Tunnel.appex"); len(exts) != 1 || exts[0].src != want {
+		t.Errorf("the simulator's extension: %+v, want %s", exts, want)
+	}
+	exts, err = iosExtensions(c, c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "build", "Tunnel.appex"); len(exts) != 1 || exts[0].src != want {
+		t.Errorf("the device's extension: %+v, want %s", exts, want)
+	}
+	c.IOS.Extensions = []IOSExtension{{Path: "build/Tunnel.appex"}}
+	exts, err = iosExtensions(c, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "build", "Tunnel.appex"); len(exts) != 1 || exts[0].src != want {
+		t.Errorf("the simulator's extension without one of its own: %+v, want %s", exts, want)
+	}
 	c.IOS.Extensions = []IOSExtension{{Path: "build/Other.appex"}}
-	if _, err := iosExtensions(c, c); err == nil || !strings.Contains(err.Error(), "does not start with com.example.vpn.") {
+	if _, err := iosExtensions(c, c, false); err == nil || !strings.Contains(err.Error(), "does not start with com.example.vpn.") {
 		t.Errorf("another app's: %v", err)
 	}
 	c.IOS.Extensions = []IOSExtension{{Path: "build/Missing.appex"}}
-	if _, err := iosExtensions(c, c); err == nil || !strings.Contains(err.Error(), "not a built app extension") {
+	if _, err := iosExtensions(c, c, false); err == nil || !strings.Contains(err.Error(), "not a built app extension") {
 		t.Errorf("missing: %v", err)
+	}
+}
+
+func TestIOSExtensionsSimulatorPathValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		exts []IOSExtension
+		want string
+	}{
+		{"not an appex", []IOSExtension{{Path: "build/Tunnel.appex", SimulatorPath: "build/Tunnel-simulator"}}, "ios.extensions[0].simulatorPath"},
+		{"two of one name", []IOSExtension{
+			{Path: "build/One.appex", SimulatorPath: "build/Shared.appex"},
+			{Path: "build/Two.appex", SimulatorPath: "build/Shared.appex"},
+		}, "ios.extensions[1].simulatorPath"},
+		{"ok", []IOSExtension{
+			{Path: "build/One.appex", SimulatorPath: "build/One-simulator.appex"},
+			{Path: "build/Two.appex"},
+		}, ""},
+	} {
+		err := (&Config{IOS: IOS{Extensions: tc.exts}}).validateMobile()
+		if tc.want == "" {
+			if err != nil {
+				t.Errorf("%s: %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %s", tc.name, err, tc.want)
+		}
 	}
 }
 

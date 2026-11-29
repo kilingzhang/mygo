@@ -314,6 +314,10 @@ type IOSExtension struct {
 	// Path is the .appex, whose identifier starts with the app's and a
 	// dot, as com.example.app.tunnel.
 	Path string `json:"path"`
+	// SimulatorPath is the .appex to carry in the simulator's build, for an
+	// extension built for devices, whose binary the simulator cannot run
+	// (default: Path).
+	SimulatorPath string `json:"simulatorPath"`
 	// ProvisioningProfile is the profile to sign it with for
 	// ios.distribution: its name, UUID or the path of a .mobileprovision
 	// (default: the installed profile that best fits its identifier and the
@@ -598,6 +602,7 @@ func (c *Config) validateMobile() error {
 		}
 	}
 	names := map[string]bool{}
+	simNames := map[string]bool{}
 	for i, e := range c.IOS.Extensions {
 		if !strings.HasSuffix(strings.TrimRight(e.Path, `/\`), ".appex") {
 			return fmt.Errorf("ios.extensions[%d].path: %q is not an app extension, as build/PacketTunnel.appex", i, e.Path)
@@ -607,6 +612,21 @@ func (c *Config) validateMobile() error {
 			return fmt.Errorf("ios.extensions[%d].path: another extension is %s, which PlugIns/ holds one of", i, name)
 		}
 		names[name] = true
+		if e.SimulatorPath == "" {
+			if simNames[name] {
+				return fmt.Errorf("ios.extensions[%d].path: another extension is %s, which the simulator's PlugIns/ holds one of", i, name)
+			}
+			simNames[name] = true
+			continue
+		}
+		if !strings.HasSuffix(strings.TrimRight(e.SimulatorPath, `/\`), ".appex") {
+			return fmt.Errorf("ios.extensions[%d].simulatorPath: %q is not an app extension, as build/PacketTunnel-simulator.appex", i, e.SimulatorPath)
+		}
+		simName := filepath.Base(e.SimulatorPath)
+		if simNames[simName] {
+			return fmt.Errorf("ios.extensions[%d].simulatorPath: another extension is %s, which the simulator's PlugIns/ holds one of", i, simName)
+		}
+		simNames[simName] = true
 	}
 	for _, h := range c.Android.AppLinks {
 		if !hostRe.MatchString(h) {

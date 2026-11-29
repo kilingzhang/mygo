@@ -71,10 +71,13 @@ profile that best fits the extension's identifier and `ios.distribution`.
 The identifier must start with the app's and a dot, as
 `com.example.vpn.tunnel`, or iOS refuses to install it, and its version and
 build number should be the app's, which App Store Connect checks. The
-simulator's build signs extensions ad hoc. `mygo dev` on a device signs them
-with development profiles, and the development app, `com.example.vpn.dev`,
-carries the extension as `com.example.vpn.dev.tunnel`: derive the extension's
-identifier in the app's code from `Bundle.main.bundleIdentifier`.
+simulator's build signs extensions ad hoc. It cannot run an extension built
+for devices: give that extension a `simulatorPath`, its `.appex` built for the
+simulator, and the simulator's build carries that one instead. `mygo dev` on a
+device signs them with development profiles, and the development app,
+`com.example.vpn.dev`, carries the extension as
+`com.example.vpn.dev.tunnel`: derive the extension's identifier in the app's
+code from `Bundle.main.bundleIdentifier`.
 
 ## Publishing
 

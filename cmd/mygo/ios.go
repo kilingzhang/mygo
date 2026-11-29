@@ -602,7 +602,7 @@ func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	exts, err := iosExtensions(c, c)
+	exts, err := iosExtensions(c, c, simulator)
 	if err != nil {
 		return nil, err
 	}
