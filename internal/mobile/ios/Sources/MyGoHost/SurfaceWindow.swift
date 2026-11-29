@@ -732,8 +732,20 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     func showMagnifier(_ c: ShowMagnifierCall) {
         let at = CGPoint(x: c.x, y: c.y)
+        // A loupe session lives only while this view is first responder, and
+        // the edit menu resigns it as the menu goes away for a handle drag.
+        // Take first responder back before the session begins.
+        if !isFirstResponder {
+            _ = becomeFirstResponder()
+            loupe?.invalidate()
+            loupe = nil
+        }
         if let l = loupe {
-            l.move(to: at, withCaretRect: caret, trackingCaret: true)
+            // The rect is the caret for an edit, and the finger for a handle
+            // of a selection that has no document. Tracking a caret the text
+            // does not have hides the loupe after the first move.
+            let r = editing ? caret : CGRect(x: at.x, y: at.y, width: 2, height: 20)
+            l.move(to: at, withCaretRect: r, trackingCaret: editing)
         } else {
             loupe = UITextLoupeSession.begin(at: at, fromSelectionWidgetView: nil, in: self)
         }
