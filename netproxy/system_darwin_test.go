@@ -1,4 +1,4 @@
-//go:build darwin && !ios && (amd64 || arm64) && !ios
+//go:build darwin && (amd64 || arm64)
 
 package netproxy
 

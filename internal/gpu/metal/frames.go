@@ -5,6 +5,7 @@ package metal
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -104,7 +105,7 @@ func (f *Frames) commit(s *scene.Scene, target id, read bool) error {
 	if err != nil {
 		return err
 	}
-	if read {
+	if read && runtime.GOOS != "ios" {
 		blit := send(cb, "blitCommandEncoder")
 		send(blit, "synchronizeResource:", target)
 		send(blit, "endEncoding")

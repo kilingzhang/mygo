@@ -1,4 +1,4 @@
-//go:build darwin && !ios && (amd64 || arm64) && !ios
+//go:build darwin && (amd64 || arm64)
 
 package netproxy
 
@@ -15,7 +15,7 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// macOS asks CFNetwork, as Safari does: CFNetworkCopyProxiesForURL applies
+// macOS and iOS ask CFNetwork, as Safari does: CFNetworkCopyProxiesForURL applies
 // the settings of System Settings > Network > Proxies to the URL, with
 // their exceptions, and names the setup script (PAC file) to run when
 // there is one, which CFNetworkExecuteProxyAutoConfigurationURL runs on
