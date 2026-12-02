@@ -354,6 +354,8 @@ export interface IOSConfig {
 export interface IOSExtension {
   /** The `.appex`, whose identifier starts with the app's and a dot, as `com.example.app.tunnel`. */
   path: string;
+  /** The `.appex` to carry in the simulator's build, for an extension built for devices, whose binary the simulator cannot run (default: `path`). */
+  simulatorPath?: string;
   /** The profile to sign it with for `distribution`: its name, UUID or the path of a `.mobileprovision` (default: the installed profile that best fits its identifier and the distribution, with the app's certificate). */
   provisioningProfile?: string;
 }
@@ -368,6 +370,8 @@ export interface IOSLaunchScreen {
 
 /** The Android app. */
 export interface AndroidConfig {
+  /** The Android app's package, in place of `identifier`, for an app whose package was settled before: Android builds, their development app and Google Play's uploads use it (default: `identifier`). */
+  identifier?: string;
   /** The oldest Android API level the app runs on (default: `26`, Android 8.0). */
   minSdk?: number;
   /** The integer version Google Play orders uploads by (default: from the version, major×10000 + minor×100 + patch). */

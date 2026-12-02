@@ -3,22 +3,14 @@ import UIKit
 
 private final class PreviewView: UIView, AVCapturePhotoCaptureDelegate, AVCaptureMetadataOutputObjectsDelegate {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-    let viewID: Int
     let session = AVCaptureSession()
     let output = AVCapturePhotoOutput()
-    let metadata = AVCaptureMetadataOutput()
     var waiting: PluginReply?
-    private var lastCode: String = ""
-    private var lastCodeAt: CFTimeInterval = 0
+    var id = 0
+    // seen is when each code in view was last read: one is told as it comes into view.
+    var seen: [String: CFTimeInterval] = [:]
 
-    init(id: Int) {
-        self.viewID = id
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func start(front: Bool, scanCodes: Bool) {
+    func start(front: Bool, codes: Bool) {
         (layer as! AVCaptureVideoPreviewLayer).session = session
         (layer as! AVCaptureVideoPreviewLayer).videoGravity = .resizeAspectFill
         AVCaptureDevice.requestAccess(for: .video) { granted in
@@ -29,34 +21,32 @@ private final class PreviewView: UIView, AVCapturePhotoCaptureDelegate, AVCaptur
             self.session.beginConfiguration()
             if self.session.canAddInput(input) { self.session.addInput(input) }
             if self.session.canAddOutput(self.output) { self.session.addOutput(self.output) }
-            if scanCodes && self.session.canAddOutput(self.metadata) {
-                self.session.addOutput(self.metadata)
-                self.metadata.setMetadataObjectsDelegate(self, queue: .main)
-                let qrTypes: [AVMetadataObject.ObjectType] = [.qr]
-                self.metadata.metadataObjectTypes = qrTypes.filter { self.metadata.availableMetadataObjectTypes.contains($0) }
+            if codes {
+                let m = AVCaptureMetadataOutput()
+                if self.session.canAddOutput(m) {
+                    self.session.addOutput(m)
+                    // The types it reads can be set once it is in the session.
+                    if m.availableMetadataObjectTypes.contains(.qr) { m.metadataObjectTypes = [.qr] }
+                    m.setMetadataObjectsDelegate(self, queue: .main)
+                }
             }
             self.session.commitConfiguration()
             DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
         }
     }
 
-    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        for obj in metadataObjects {
-            guard let readable = obj as? AVMetadataMachineReadableCodeObject,
-                  let str = readable.stringValue, !str.isEmpty else { continue }
-            let now = CACurrentMediaTime()
-            if str == lastCode && now - lastCodeAt < 1.5 {
-                continue
-            }
-            lastCode = str
-            lastCodeAt = now
-            PluginHost.emit("camera", "code", ["id": viewID, "value": str])
-            break
-        }
-    }
-
     func stop() {
         DispatchQueue.global(qos: .userInitiated).async { self.session.stopRunning() }
+    }
+
+    func metadataOutput(_ o: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from c: AVCaptureConnection) {
+        let now = CACurrentMediaTime()
+        // A code unread for a second has left the view.
+        seen = seen.filter { now - $0.value <= 1 }
+        for case let code as AVMetadataMachineReadableCodeObject in objects {
+            guard let text = code.stringValue, !text.isEmpty, seen.updateValue(now, forKey: text) == nil else { continue }
+            PluginHost.emit("camera", "code", ["id": id, "text": text, "value": text])
+        }
     }
 
     func photoOutput(_ o: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -81,9 +71,11 @@ final class CameraPlugin: MyGoPlugin {
 
     init() {
         PluginHost.registerView("camera") { [weak self] id, args in
-            let v = PreviewView(id: id)
+            let v = PreviewView()
+            v.id = id
             self?.views[id] = v
-            v.start(front: args["front"] as? Bool ?? false, scanCodes: args["scanCodes"] as? Bool ?? false)
+            let codes = (args["codes"] as? Bool ?? false) || (args["scanCodes"] as? Bool ?? false)
+            v.start(front: args["front"] as? Bool ?? false, codes: codes)
             return v
         }
     }

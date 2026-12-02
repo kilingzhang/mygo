@@ -885,6 +885,20 @@ func TestMaterial(handle uintptr) (class string, style int, radius float64, acti
 	return class, style, radius, active
 }
 
+// TestWindowClasses returns the class of a window and of its theme frame,
+// MyGo's corner classes (corners.go) only for a titled window given a
+// CornerRadius, and whether AppKit asks that theme frame for its corners
+// (it does not on macOS 26.7, whose frame keeps its class).
+func TestWindowClasses(handle uintptr) (window, frame string, asked bool) {
+	win := id(handle)
+	window = goString(send(win, "className"))
+	if v := send(send(win, "contentView"), "superview"); v != 0 {
+		frame = goString(send(v, "className"))
+		asked = respondsTo(v, selCornerRadii) && respondsTo(v, selCornerRadius)
+	}
+	return window, frame, asked
+}
+
 // TestMaterialState returns the NSVisualEffectState of a window's
 // material, -1 for none or glass.
 func TestMaterialState(handle uintptr) int {
@@ -1251,6 +1265,17 @@ func TestKeyCmd(handle uintptr, code uint16, chars string) bool {
 		return false
 	}
 	sendKeyFlags(w, code, chars, 1<<20) // NSEventModifierFlagCommand
+	return true
+}
+
+// TestKeyFlags presses a key with the modifier flags held (NSEventModifierFlags)
+// in a window showing native UI, through its input method, as TestKey does.
+func TestKeyFlags(handle uintptr, code uint16, chars string, flags uint) bool {
+	w := theBackend.byNSWindow[id(handle)]
+	if w == nil || w.surface == nil {
+		return false
+	}
+	sendKeyFlags(w, code, chars, flags)
 	return true
 }
 

@@ -141,7 +141,7 @@ func coreGridView(c *context, s *GridState, n int, minWidth, height float32, ite
 	e.gridFit = &gridFit{cols: cols, minW: minWidth, gap: gap}
 	e.special = true // it fits its columns as it lays out
 	e.afterInput(func() { s.keys(e, n) })
-	e.activeDescendant = cursor
+	e.activeDescendant = refTo(cursor)
 	s.reorder(e, n, gap)
 	s.cells, s.built = s.built, s.cells
 	clear(s.built)
@@ -272,7 +272,7 @@ func (s *GridState) cell(c *context, grid *node, i, n int, height float32, item 
 	if s.Reorder != nil {
 		cell.dragFrom(func() any {
 			items := s.dragged(i, n)
-			return countedDrag{&itemDrag{s: s, items: items}, len(items)}
+			return countedDrag{value: &itemDrag{s: s, items: items}, n: len(items)}
 		})
 		if cell.Dragging() {
 			cell.Opacity(0.4)

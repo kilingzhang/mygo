@@ -70,8 +70,10 @@ func textInputBase(c *context, value *string, multiline bool) *node {
 // in place of the field's own: SearchField shows Search without one.
 func (e *node) Placeholder(s string) *node {
 	in := e
-	if in.st.editor == nil && in.focusTo != nil {
-		in = in.focusTo
+	if in.st.editor == nil {
+		if f := e.resolve(e.focusTo); f != nil {
+			in = f
+		}
 	}
 	if in.st.editor != nil {
 		in.st.editor.placeholder = s
@@ -339,6 +341,9 @@ func (e *node) SetTextSelection(start, end int) *node {
 	}
 	n := ed.buf.n
 	start, end = min(max(start, 0), n), min(max(end, 0), n)
+	if ed.anchor != start || ed.caret != end {
+		e.restartBlink()
+	}
 	ed.editorSelection = editorSelection{anchor: start, caret: end}
 	ed.hasDesired = false
 	if ed.area != nil {
@@ -346,6 +351,14 @@ func (e *node) SetTextSelection(start, end int) *node {
 	}
 	e.c.rt.requestFrame()
 	return e
+}
+
+// restartBlink shows the caret of a text input with the keyboard for a
+// whole blink, as a move by the keys does.
+func (e *node) restartBlink() {
+	if e.c.rt.focused == e.id {
+		e.c.rt.blinkStart = e.c.rt.now()
+	}
 }
 
 // ReplaceText replaces the runes of a text input from start to end with s,
@@ -397,6 +410,7 @@ func (e *node) ReplaceText(start, end int, s string) *node {
 	if ed.area != nil {
 		ed.area.reveal = true
 	}
+	e.restartBlink()
 	e.st.markChanged()
 	e.c.rt.requestFrame()
 	return e
@@ -540,8 +554,10 @@ func (e *node) Autofill(k AutofillKind) *node {
 //	ui.TextInput(c, &app.query).Placeholder("Search").Label("Search mail").Search()
 func (e *node) Search() *node {
 	in := e
-	if in.flags&flagEditable == 0 && in.focusTo != nil {
-		in = in.focusTo // the input of the field around it
+	if in.flags&flagEditable == 0 {
+		if f := e.resolve(e.focusTo); f != nil {
+			in = f // the input of the field around it
+		}
 	}
 	if in.flags&flagEditable != 0 {
 		in.search = true
@@ -690,6 +706,32 @@ func (e *node) SubtreeRangeBounds(root uint64, start, end int) (Rect, bool) {
 		return Rect{}, false
 	}
 	return boundsOfRects(e.c.rt.subtreeRangeRects(e.id, root, start, end, false))
+}
+
+// Selecting reports whether the pointer is selecting text of a Selectable
+// container, or of a Selectable paragraph alone: pressed on its text and
+// held down, until it lets go. Unlike Pressed, it leaves the element as
+// it is, and its text selectable: once it turns false, the selection is
+// the one the user made, as an app that offers what to do with the
+// selection shows it as the button goes up.
+//
+//	sel := text.SelectedTexts()
+//	if len(sel) > 0 && !text.Selecting() {
+//		// a button beside the selection
+//	}
+func (e *node) Selecting() bool {
+	if !e.hasState() {
+		return false
+	}
+	rt := e.c.rt
+	if rt.pressed == nil {
+		return false
+	}
+	if t := &rt.selection; t.dragging && t.scope == e.id {
+		return true
+	}
+	ed := e.st.editor
+	return e.st.textScope == 0 && e.st.flags&flagSelectable != 0 && ed != nil && ed.dragging && rt.pressed == e.st
 }
 
 // CopyData sets what Copy, its shortcut and the context menu's put on
