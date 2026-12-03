@@ -403,6 +403,9 @@ type Layout struct {
 	caretPadding  func(line *Line, at, next int) (left, right float32)
 	// Truncated reports that MaxLines cut the text.
 	Truncated bool
+	// gen is the system's Generation the layout was made in: LayoutFrom
+	// shapes anew from one made before, as in another language.
+	gen uint64
 }
 
 // Line is a line of a Layout.
@@ -1114,7 +1117,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		s.useLayout(c)
 		return &c.layout
 	}
-	if l == nil || !alike(l, p) {
+	if l == nil || l.gen != s.gen || !alike(l, p) {
 		l = nil
 		if u, ok := s.layouts[unwrappedParams(p)]; ok && p.Width > 0 && alike(&u.layout, p) {
 			s.useLayout(u)
@@ -1139,6 +1142,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		c = s.layout(p)
 		c.bytes = layoutBytes(c)
 	}
+	c.layout.gen = s.gen
 	// A large paragraph is kept only where it fits next to the layouts
 	// recent frames used: evicting those for it would have the ordinary
 	// labels and lines of other windows laid out again. Otherwise it still
@@ -1373,7 +1377,9 @@ func (s *System) Shape(p Params) *Layout {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.takeAppFonts()
-	return &s.layout(p).layout
+	c := s.layout(p)
+	c.layout.gen = s.gen
+	return &c.layout
 }
 
 // Metrics returns the ascent, descent and default line height of a style.

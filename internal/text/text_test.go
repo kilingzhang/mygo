@@ -2815,3 +2815,24 @@ func sameLayout(a, b *Layout) bool {
 	}
 	return true
 }
+
+// A layout from before SetLanguage is not realigned for another width: its
+// glyphs were picked for the language before, as 直 is drawn apart in
+// Japanese and in Chinese.
+func TestLayoutFromShapesAnewInAnotherLanguage(t *testing.T) {
+	s := newSystem()
+	p := Params{Text: "直骨", Style: Style{Family: "sans-serif", Size: 16}, Width: 300}
+	s.SetLanguage("ja")
+	last := s.Layout(p)
+	p.Width = 200
+	made := s.LayoutsMade()
+	if s.LayoutFrom(last, p); s.LayoutsMade() != made {
+		t.Fatalf("the same language shaped anew: %d layouts made, want none", s.LayoutsMade()-made)
+	}
+	s.SetLanguage("zh-Hans")
+	p.Width = 250
+	made = s.LayoutsMade()
+	if s.LayoutFrom(last, p); s.LayoutsMade() != made+1 {
+		t.Fatalf("another language: %d layouts made, want one shaped anew", s.LayoutsMade()-made)
+	}
+}
