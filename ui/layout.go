@@ -534,6 +534,16 @@ func naturalHeight(e *node, w, cbH float32) float32 {
 			return m.h
 		}
 	}
+	if e.row && e.nchild <= 4 && !e.wrap && !e.grid && !e.special && e.align != Baseline {
+		if h, ok := definiteRowHeight(e); ok {
+			h += e.padY()
+			if e.nmeasure < len(e.measures) {
+				e.measures[e.nmeasure] = measure{availW: w, h: h}
+				e.nmeasure++
+			}
+			return h
+		}
+	}
 	h := contentHeight(e, w-e.padX()) + e.padY()
 	if e.nmeasure < len(e.measures) {
 		e.measures[e.nmeasure] = measure{availW: w, h: h}
@@ -569,6 +579,40 @@ func contentHeight(e *node, cw float32) float32 {
 	}
 	_, h := boxLayout(e, cw, inf, false)
 	return h
+}
+
+// definiteRowHeight returns the natural height of a short row whose children
+// all have a definite height and at least one can flex. Their widths and the
+// flexible lengths cannot change those heights, so measuring the row would
+// build items and lines only to take the tallest child again. For a long row
+// the hold's one copy is cheaper than this scan, so naturalHeight uses this
+// only for a few children. A row that wraps or aligns baselines needs the full
+// layout, as does a child whose height is automatic or a percentage.
+func definiteRowHeight(e *node) (float32, bool) {
+	h := float32(0)
+	flexed := false
+	for c := e.first; c != nil; c = c.next {
+		if c.flags&flagAbsolute != 0 || c.hidden {
+			continue
+		}
+		if c.self == Baseline {
+			return 0, false
+		}
+		flexed = flexed || c.grow != 0 || c.shrink != 0
+		v, ok := c.height.resolve(-1)
+		if !ok {
+			return 0, false
+		}
+		top, bottom := c.margin[0], c.margin[2]
+		if isAuto(top) {
+			top = 0
+		}
+		if isAuto(bottom) {
+			bottom = 0
+		}
+		h = max(h, c.clampH(v, inf)+top+bottom)
+	}
+	return h, flexed
 }
 
 // boxLayout lays out the children of a box, with flexbox or as a grid.
@@ -902,6 +946,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	defer func() {
 		// Laid out again only when they change (layoutcache.go), the
 		// items let go of their elements.
+		// The slots they lay in are zero again, and the ones past them
+		// are zero as well: an item is built where it lies, so a slot
+		// that is taken has to be zero before it is filled in.
 		clear(scratch.items[firstItem:])
 		scratch.items, scratch.lines = scratch.items[:firstItem], scratch.lines[:firstLine]
 	}()
@@ -911,6 +958,11 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	ms, me := mainMargins[r][0], mainMargins[r][1]
 	cs, ce := crossMargins[r][0], crossMargins[r][1]
 	taken, sameCh := false, false
+	// autoMain tells that an item of the container has a margin along the
+	// main axis that is automatic: the placement counts them to give them
+	// the room they take, and the walk that counts them is skipped when
+	// no item of the container has one.
+	autoMain := false
 	if commit && e.hold != 0 && !noHold { // nothing to take for most: one compare
 		var bl bool
 		if items, lines, bl, sameCh, taken = e.takeHold(cw, ch, row); taken {
@@ -927,7 +979,20 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			if c.flags&flagAbsolute != 0 || c.hidden {
 				continue
 			}
-			it := flexItem{e: c}
+			// The item is built where it lies, in the scratch, and not on
+			// the stack and copied into it: the scratch's items are zero
+			// where they are not used, so a slot is taken as it is. The
+			// child's measures, which lay out containers in it, may grow
+			// the scratch and move its items, so the item is found again
+			// by its place in it.
+			if len(scratch.items) == cap(scratch.items) {
+				scratch.items = append(scratch.items, flexItem{})
+			} else {
+				scratch.items = scratch.items[:len(scratch.items)+1]
+			}
+			idx := len(scratch.items) - 1
+			it := &scratch.items[idx]
+			it.e = c
 			// The margins of the item, and which of them are automatic:
 			// read here with the margins the layout reads the sizes of,
 			// so that the passes after this one read them in the item
@@ -936,10 +1001,12 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			cStart, cEnd := c.margin[cs], c.margin[ce]
 			if isAuto(mStart) {
 				it.auto |= autoMainStart
+				autoMain = true
 				mStart = 0
 			}
 			if isAuto(mEnd) {
 				it.auto |= autoMainEnd
+				autoMain = true
 				mEnd = 0
 			}
 			if isAuto(cStart) {
@@ -1000,7 +1067,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				} else if it.has(flagStretch) && finite(cw) && !e.wrap {
 					it.cross = c.clampW(cw-it.marginCr, cw)
 				} else {
-					it.cross = fitWidth(c, cw-it.marginCr, cw)
+					fw := fitWidth(c, cw-it.marginCr, cw)
+					it = &scratch.items[idx]
+					it.cross = fw
 				}
 				if c.minW.set != 0 || c.maxW.set != 0 {
 					it.flags |= flagCrossBound
@@ -1013,9 +1082,13 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			} else if owns {
 				it.base = own
 			} else if row {
-				it.base = contentWidth(c, true)
+				base := contentWidth(c, true)
+				it = &scratch.items[idx]
+				it.base = base
 			} else {
-				it.base = naturalHeight(c, it.cross, ch)
+				base := naturalHeight(c, it.cross, ch)
+				it = &scratch.items[idx]
+				it.base = base
 			}
 			// The automatic minimum is the content's, unless it scrolls or
 			// clips that way. Measuring the content cannot see the main size
@@ -1031,7 +1104,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				if v, ok := c.minW.lower(base(cw)); ok {
 					it.minMain = v
 				} else if !c.scrolls() && c.flags&flagClipX == 0 {
-					it.minMain = min(intrinsic(c, false), it.maxMain)
+					intr := intrinsic(c, false)
+					it = &scratch.items[idx]
+					it.minMain = min(intr, it.maxMain)
 					if owns {
 						it.minMain = min(it.minMain, own)
 					}
@@ -1043,7 +1118,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				if v, ok := c.minH.lower(base(ch)); ok {
 					it.minMain = v
 				} else if !c.scrolls() && c.flags&flagClipY == 0 && c.grow == 0 {
-					it.minMain = min(heightAt(c, it.cross, inf), it.maxMain)
+					hgt := heightAt(c, it.cross, inf)
+					it = &scratch.items[idx]
+					it.minMain = min(hgt, it.maxMain)
 					if owns {
 						it.minMain = min(it.minMain, own)
 					}
@@ -1062,8 +1139,6 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			// resolve the flexible lengths read it in the item.
 			it.shrink = c.shrink * max(it.base-pad, 0)
 			baselines = baselines || c.self == Baseline
-			// After the child's measures, which lay out containers in it.
-			scratch.items = append(scratch.items, it)
 			// The line the item is on, broken as the items come: the
 			// items of a line are read again by the passes that follow,
 			// and the walk over them is one fewer.
@@ -1101,11 +1176,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				continue
 			}
 			gaps := gap * float32(len(its)-1)
-			resolveFlexible(its, mainSize-gaps, ln.main-gaps < mainSize-gaps)
-			ln.main = gaps
-			for _, it := range its {
-				ln.main += it.main + it.marginMain
-			}
+			ln.main = resolveFlexible(its, mainSize-gaps, ln.main-gaps < mainSize-gaps, gaps)
 		}
 
 	}
@@ -1224,30 +1295,6 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 		}
 	}
-	for li := range lines {
-		ln := &lines[li]
-		for i := ln.start; i < ln.end; i++ {
-			it := &items[i]
-			if !it.has(flagStretch) {
-				continue
-			}
-			if it.has(flagCrossBound) {
-				// Its size across the line is bounded: the bounds are of
-				// the element, which is read again for them.
-				if row {
-					it.cross = it.e.clampH(ln.cross-it.marginCr, ch)
-				} else {
-					it.cross = it.e.clampW(ln.cross-it.marginCr, cw)
-				}
-			} else if v := ln.cross - it.marginCr; v > it.cross {
-				// Unbounded, it fills the line: the line is at least as
-				// large as what the item already has, so it grows to it
-				// and never shrinks, as the clamp would not either.
-				it.cross = v
-			}
-		}
-	}
-
 	// The size the lines take.
 	var usedMain float32
 	for _, ln := range lines {
@@ -1294,9 +1341,15 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		free := max(contentMain-ln.main, 0)
 		// Automatic margins take the free space first.
 		autos := 0
-		for i := range its {
-			it := &its[i]
-			autos += b2i(it.auto&autoMainStart != 0) + b2i(it.auto&autoMainEnd != 0)
+		if taken || autoMain {
+			// The items of the line are walked to count the automatic
+			// margins they have: no item of the container has one when
+			// the first walk found none, and the walk has nothing to do
+			// then.
+			for i := range its {
+				it := &its[i]
+				autos += b2i(it.auto&autoMainStart != 0) + b2i(it.auto&autoMainEnd != 0)
+			}
 		}
 		pos, between := justifyOffsets(e.justify, free, len(its))
 		auto := float32(0)
@@ -1306,6 +1359,25 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		for i := range its {
 			it := &its[i]
 			c := it.e
+			if it.has(flagStretch) {
+				// Its size across the line is the line's, which is known
+				// by now: the item is stretched as it is placed, and the
+				// walk that stretched the items of the line is one fewer.
+				if it.has(flagCrossBound) {
+					// Its size across the line is bounded: the bounds are
+					// of the element, which is read again for them.
+					if row {
+						it.cross = c.clampH(ln.cross-it.marginCr, ch)
+					} else {
+						it.cross = c.clampW(ln.cross-it.marginCr, cw)
+					}
+				} else if v := ln.cross - it.marginCr; v > it.cross {
+					// Unbounded, it fills the line: the line is at least as
+					// large as what the item already has, so it grows to it
+					// and never shrinks, as the clamp would not either.
+					it.cross = v
+				}
+			}
 			// The margins at the start and the end of the main axis, as
 			// the axis may be flipped: the item carries them, and the
 			// element is not read again here.
@@ -1457,12 +1529,16 @@ func selfAlign(c *node, align Align) Align {
 }
 
 // resolveFlexible grows or shrinks the items of a line to fill space,
-// honoring their minimum and maximum sizes (CSS flexbox §9.7).
-func resolveFlexible(its []flexItem, space float32, growing bool) {
+// honoring their minimum and maximum sizes (CSS flexbox §9.7), and returns
+// the size the line takes along its main axis, gaps included. The sum is
+// taken along the walks that resolve the items, so that the items are not
+// walked again for it alone.
+func resolveFlexible(its []flexItem, space float32, growing bool, gaps float32) float32 {
 	// The first walk freezes the items that cannot grow or shrink, and
 	// sums what the others grow or shrink by, in one walk: the walk that
 	// freezes them is the walk that sums them, and it reads the item,
 	// which it has in order, and not the element again.
+	main := gaps
 	free, sum := space, float32(0)
 	for i := range its {
 		it := &its[i]
@@ -1471,6 +1547,7 @@ func resolveFlexible(its []flexItem, space float32, growing bool) {
 		// the ones they resolve: where the factors sum to zero, no round
 		// runs, and an item that cannot grow or shrink keeps this.
 		it.main = it.hyp
+		main += it.main + it.marginMain
 		factor := it.grow
 		if !growing {
 			factor = it.shrink
@@ -1487,10 +1564,12 @@ func resolveFlexible(its []flexItem, space float32, growing bool) {
 		if sum == 0 {
 			break
 		}
+		main = gaps
 		var violation float32
 		for i := range its {
 			it := &its[i]
 			if it.has(flagFrozen) {
+				main += it.main + it.marginMain
 				continue
 			}
 			if growing {
@@ -1510,6 +1589,7 @@ func resolveFlexible(its []flexItem, space float32, growing bool) {
 				violation += clamped - it.main
 			}
 			it.main = clamped
+			main += it.main + it.marginMain
 		}
 		if violation == 0 {
 			break
@@ -1525,7 +1605,8 @@ func resolveFlexible(its []flexItem, space float32, growing bool) {
 		}
 		// What is left to grow or shrink, and the room left for it.
 		free, sum = space, 0
-		for _, it := range its {
+		for i := range its {
+			it := &its[i]
 			if it.has(flagFrozen) {
 				free -= it.main + it.marginMain
 			} else {
@@ -1538,6 +1619,7 @@ func resolveFlexible(its []flexItem, space float32, growing bool) {
 			}
 		}
 	}
+	return main
 }
 
 // justifyOffsets returns where the first item goes and the extra space
