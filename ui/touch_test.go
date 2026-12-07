@@ -718,6 +718,41 @@ func TestTouchReach(t *testing.T) {
 	}
 }
 
+// A finger on a link's words takes the link, though the words are an element of
+// their own and selectable room, which also takes a finger, is within reach.
+func TestTouchReachInlineLink(t *testing.T) {
+	clicks := 0
+	var link *node
+	tt := coreNewTester(func(c *context) {
+		coreColumn(c).Fill().Padding(30).Selectable().Children(func() {
+			coreText(c, "").Width(160).Children(func() {
+				coreRichText(c, Span{Text: "See "})
+				link = coreLink(c, "", "")
+				link.Children(func() {
+					coreRichText(c, Span{Text: "a link long enough to wrap onto a second line"})
+				})
+				if link.Clicked() {
+					clicks++
+				}
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	if len(link.frags) < 2 {
+		t.Fatalf("the link does not wrap: %v", link.frags)
+	}
+	for i, f := range slices.Clone(link.frags) {
+		before := clicks
+		tt.Advance(time.Second)
+		tt.FingerDown(f.X+f.W/2, f.Y+f.H/2)
+		tt.FingerUp(f.X+f.W/2, f.Y+f.H/2)
+		tt.Frame()
+		if clicks != before+1 {
+			t.Errorf("line %d of the link: not clicked", i+1)
+		}
+	}
+}
+
 type editMenuCall struct {
 	x, y    float64
 	actions []string

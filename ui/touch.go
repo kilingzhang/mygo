@@ -423,7 +423,11 @@ func (rt *engine) nearestPressable(x, y float32) (dx, dy float32) {
 			if s == nil || s.flags&flagDisabled != 0 {
 				continue
 			}
-			return s.flags&interactive != 0
+			// Words an inline element holds are its own: those styled
+			// inside a link take the press as the link does.
+			if s.flags&interactive != 0 || !s.inline {
+				return s.flags&interactive != 0
+			}
 		}
 		return false
 	}

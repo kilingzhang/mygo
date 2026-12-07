@@ -1868,7 +1868,7 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	} else {
 		s.parent = 0
 	}
-	s.flags = e.flags
+	s.flags, s.inline = e.flags, inline
 	if s.fingersFrame != rt.frame && (s.refresh != nil || s.longPress) {
 		// What asked for them went, and this element has its place.
 		s.refresh, s.longPress = nil, false
