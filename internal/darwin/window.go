@@ -99,6 +99,11 @@ type window struct {
 	// was miniaturized, which it then no longer shows as (IsVisible),
 	// until it shows or deminiaturizes again.
 	hidMiniaturized bool
+	// hideAfterFullScreen tells that Hide waits for the window to leave
+	// full screen to order it out, which in full screen would leave its
+	// Space empty; enteringFullScreen that it is on its way in, when
+	// AppKit ignores toggleFullScreen:.
+	hideAfterFullScreen, enteringFullScreen bool
 	// onTop is what AlwaysOnTop asked for, which the window's level
 	// follows, or its parent's when higher (applyLevel). attached tells
 	// that a child window is an AppKit child window of its parent, which
@@ -1097,6 +1102,7 @@ func (w *window) Show() {
 	if inputRegionShown != nil {
 		defer inputRegionShown(w)
 	}
+	w.hideAfterFullScreen = false // it stays, out of full screen
 	if w.popover != 0 {
 		w.showPopover()
 		return
@@ -1431,12 +1437,40 @@ func (w *window) Hide() {
 		send(w.win, "orderOut:", 0)
 		return
 	}
+	if w.IsFullScreen() {
+		// Ordered out in full screen, the window would leave its Space
+		// empty and on screen: it leaves full screen first, and orders out
+		// once out (windowDidExitFullScreen:), as hiding the app does.
+		if !w.hideAfterFullScreen && !w.enteringFullScreen {
+			send(w.win, "toggleFullScreen:", 0)
+		}
+		w.hideAfterFullScreen = true
+		return
+	}
+	w.orderOutHidden()
+}
+
+// orderOutHidden orders out a window that Hide hides.
+func (w *window) orderOutHidden() {
 	w.hiddenWithParent = false
 	w.hidMiniaturized = w.IsMinimized()
 	// Attached, AppKit would show it again with its parent.
 	w.detach()
 	send(w.win, "orderOut:", 0)
 	w.hideChildren()
+}
+
+// hideLeftFullScreen orders out a window that Hide asked to hide while it
+// was in full screen, once its way out ends.
+func (w *window) hideLeftFullScreen() {
+	if !w.hideAfterFullScreen || w.closed {
+		return
+	}
+	w.hideAfterFullScreen = false
+	w.orderOutHidden()
+	if inputRegionShown != nil {
+		inputRegionShown(w)
+	}
 }
 
 // IsVisible reports whether Show (or the options) showed the window and
@@ -1446,6 +1480,9 @@ func (w *window) Hide() {
 func (w *window) IsVisible() bool {
 	if w.popover != 0 {
 		return sendBool(w.popover, "isShown")
+	}
+	if w.hideAfterFullScreen {
+		return false
 	}
 	return sendBool(w.win, "isVisible") || !w.hidMiniaturized && w.IsMinimized()
 }
@@ -2778,17 +2815,31 @@ func registerWindowClasses() {
 			// Space, and are left where they are as it comes out of it.
 			method("windowWillEnterFullScreen:", func(self id, _ objc.SEL, n id) {
 				if w := b().windowFor(self); w != nil {
+					w.enteringFullScreen = true
 					w.childrenAttached = true
 					w.attachChildren()
 				}
 			}),
 			method("windowDidFailToEnterFullScreen:", func(self id, _ objc.SEL, win id) {
 				if w := b().windowFor(self); w != nil {
+					w.enteringFullScreen = false
 					w.leftFullScreen()
+					w.hideLeftFullScreen()
 				}
 			}),
 			method("windowDidEnterFullScreen:", func(self id, _ objc.SEL, n id) {
 				if w := b().windowFor(self); w != nil {
+					w.enteringFullScreen = false
+					if w.hideAfterFullScreen {
+						// Hidden on its way in: it goes out again, once
+						// AppKit has ended the transition, which ignores
+						// toggleFullScreen: until then.
+						w.b.post(func() {
+							if w.hideAfterFullScreen && !w.closed && w.IsFullScreen() {
+								send(w.win, "toggleFullScreen:", 0)
+							}
+						})
+					}
 					w.h.EnteredFullScreen()
 					if w.hiddenTitleBar() {
 						w.h.TitleBarChanged() // the traffic lights hid
@@ -2803,6 +2854,12 @@ func registerWindowClasses() {
 					if w.hiddenTitleBar() {
 						w.h.TitleBarChanged()
 					}
+					w.hideLeftFullScreen()
+				}
+			}),
+			method("windowDidFailToExitFullScreen:", func(self id, _ objc.SEL, win id) {
+				if w := b().windowFor(self); w != nil {
+					w.hideLeftFullScreen() // still in it, but hidden all the same
 				}
 			}),
 
