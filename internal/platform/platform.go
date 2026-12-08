@@ -603,6 +603,20 @@ type DataStore interface {
 	Close()
 }
 
+// ProxyDataStore is a DataStore whose pages can connect through a proxy
+// (mygo.Session.SetProxy). Main thread only.
+type ProxyDataStore interface {
+	// SetProxy sends the store's connections through p, or the system's
+	// way again for nil.
+	SetProxy(p *Proxy) error
+}
+
+// Proxy is an HTTP proxy that tunnels with CONNECT.
+type Proxy struct {
+	Host, Port         string
+	Username, Password string
+}
+
 // SiteData are kinds of data pages store, for ClearBrowsingData.
 type SiteData uint
 

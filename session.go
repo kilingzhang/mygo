@@ -2,7 +2,9 @@ package mygo
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -231,4 +233,50 @@ func clearSessionData(s *Session, types SiteData) error {
 		}
 		backend().App().ClearBrowsingData(store, platform.SiteData(types), func(err error) { done(nativeResult{err: err}) })
 	}).err
+}
+
+// SessionProxy is an HTTP proxy the pages of a session connect through.
+type SessionProxy struct {
+	// Address is the proxy's host and port, such as "127.0.0.1:8080".
+	Address string
+	// Username and Password answer the proxy's authentication, if any.
+	Username, Password string
+}
+
+// SetProxy sends the connections of the session's pages through proxy, an
+// HTTP proxy that tunnels with CONNECT, or the system's way again for nil.
+// Pages never connect around a proxy that fails. Set it before the
+// session's first page loads; it lasts until the app quits. It is safe from
+// any goroutine once the app is running.
+//
+// The system connects to loopback addresses (localhost, 127.0.0.1, ::1)
+// itself, never through a proxy.
+//
+// It needs macOS 14 or later; elsewhere it returns an error matching
+// errors.ErrUnsupported. The default session follows the system's proxy
+// settings, which SetProxy cannot change.
+func (s *Session) SetProxy(proxy *SessionProxy) error {
+	if s.isDefault() {
+		return errors.New("mygo: the default session's proxy is the system's")
+	}
+	var p *platform.Proxy
+	if proxy != nil {
+		host, port, err := net.SplitHostPort(proxy.Address)
+		if err != nil || host == "" || port == "" {
+			return fmt.Errorf("mygo: session proxy address %q is not a host and port", proxy.Address)
+		}
+		p = &platform.Proxy{Host: host, Port: port, Username: proxy.Username, Password: proxy.Password}
+	}
+	needsApp("Session.SetProxy")
+	return onMainValue(func() error {
+		store, err := s.dataStore()
+		if err != nil {
+			return err
+		}
+		proxying, ok := store.(platform.ProxyDataStore)
+		if !ok {
+			return fmt.Errorf("mygo: session proxy: %w", errors.ErrUnsupported)
+		}
+		return proxying.SetProxy(p)
+	})
 }

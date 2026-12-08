@@ -222,3 +222,24 @@ func TestEphemeralSessionStore(t *testing.T) {
 		t.Fatal("the ephemeral session's next page did not get a new store")
 	}
 }
+
+func TestSessionProxy(t *testing.T) {
+	s := NewSession("unit-proxy")
+	if err := s.SetProxy(&SessionProxy{Address: "127.0.0.1:8080", Username: "u", Password: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	_, fw := testWindow(t, WindowOptions{Page: PageOptions{Session: s}})
+	got := onMainValue(func() platform.Proxy { return *storeOf(fw).Proxy })
+	if got != (platform.Proxy{Host: "127.0.0.1", Port: "8080", Username: "u", Password: "p"}) {
+		t.Fatalf("proxy = %+v", got)
+	}
+	if err := s.SetProxy(nil); err != nil || storeOf(fw).Proxy != nil {
+		t.Fatalf("clearing: %v, %+v", err, storeOf(fw).Proxy)
+	}
+	if err := s.SetProxy(&SessionProxy{Address: "no-port"}); err == nil {
+		t.Fatal("accepted an address without a port")
+	}
+	if err := DefaultSession().SetProxy(nil); err == nil {
+		t.Fatal("changed the default session's proxy")
+	}
+}

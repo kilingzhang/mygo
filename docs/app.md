@@ -559,6 +559,25 @@ storage), `SiteDataIndexedDB` (with WebSQL), `SiteDataCaches` (the HTTP
 cache and Cache Storage), `SiteDataServiceWorkers`, or `SiteDataAll`: all
 the data the engine keeps for sites, those kinds and the others it has.
 
+`SetProxy` sends the connections of a session's pages through an HTTP proxy
+that tunnels with CONNECT, such as one your app runs to reach another
+computer's network:
+
+```go
+remote := mygo.NewSession("studio")
+err := remote.SetProxy(&mygo.SessionProxy{
+	Address:  "127.0.0.1:8080",
+	Username: "me", Password: secret,
+})
+```
+
+Set it before the session's first page loads; it lasts until the app quits,
+and `nil` returns to the system's way. Pages never connect around a proxy
+that fails. The default session cannot take one. It works on macOS 14 or
+later; elsewhere the error matches `errors.ErrUnsupported`. The system
+connects to loopback addresses (`localhost`, `127.0.0.1`, `::1`) itself,
+never through the proxy.
+
 | | persistent session | ephemeral session |
 |---|---|---|
 | macOS | `WKWebsiteDataStore dataStoreForIdentifier:` with a UUID made of the name, from macOS 14; before, an in-memory store that lasts until the app quits | `nonPersistentDataStore` |
