@@ -12,6 +12,8 @@ import (
 type DataStore struct {
 	b    *Backend
 	Opts platform.DataStoreOptions
+	// Proxy is what SetProxy last set.
+	Proxy *platform.Proxy
 	// Closed tells that Close was called; Cleared lists the types of
 	// ClearBrowsingData calls.
 	Closed  bool
@@ -25,6 +27,12 @@ func (s *DataStore) Close() {
 	s.Closed = true
 	s.cookies = nil
 	s.b.mu.Unlock()
+}
+
+// SetProxy records the proxy the store's pages connect through.
+func (s *DataStore) SetProxy(p *platform.Proxy) error {
+	s.Proxy = p
+	return nil
 }
 
 // NewDataStore makes a store, which DataStores lists.
