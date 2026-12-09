@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -11,6 +13,46 @@ import (
 type tableState struct {
 	widths []float32
 	seen   bool
+}
+
+// fitColumns narrows the widest of columns of widths until they add up to
+// target, and no others: a column narrower than the cap they are narrowed to
+// keeps the width its text needs, as one that is shrunk with the rest wraps
+// its text ("pass" under "✅") for a few DIPs it never needed to give up.
+// The widest columns end up as wide as one another, none under minCol. It
+// reports false when the columns do not fit even so, which leaves the
+// table to scroll sideways.
+func fitColumns(widths []float32, target, minCol float32) ([]float32, bool) {
+	var least, total float32
+	for _, w := range widths {
+		least += min(w, minCol)
+		total += w
+	}
+	if least > target+2 {
+		return nil, false
+	}
+	if total <= target {
+		return slices.Clone(widths), true
+	}
+	// Columns keep their widths from the narrowest up while the cap they
+	// leave is no narrower than they are; the cap is what the rest share.
+	order := slices.Clone(widths)
+	slices.Sort(order)
+	left, limit := target, order[len(order)-1]
+	for i, w := range order {
+		share := left / float32(len(order)-i)
+		if w > share {
+			limit = share
+			break
+		}
+		left -= w
+	}
+	limit = max(limit, minCol)
+	out := make([]float32, len(widths))
+	for k, w := range widths {
+		out[k] = min(w, limit)
+	}
+	return out, true
 }
 
 // table builds a table: rows of cells as wide as their column's widest,
@@ -75,26 +117,9 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 					widths[k] += extra * (widths[k] / totalW)
 				}
 			} else if cols >= 2 && totalW > targetW+1 && totalW <= targetW*1.35 {
-				scale := targetW / totalW
 				minCol := max(float32(96), 2*padX+48)
-				fits := true
-				scaled := make([]float32, cols)
-				for k, w := range widths {
-					sw := w * scale
-					if sw < minCol && w >= minCol {
-						sw = minCol
-					}
-					scaled[k] = sw
-				}
-				var sumScaled float32
-				for _, sw := range scaled {
-					sumScaled += sw
-				}
-				if sumScaled > targetW+2 {
-					fits = false
-				}
-				if fits {
-					widths = scaled
+				if fitted, ok := fitColumns(widths, targetW, minCol); ok {
+					widths = fitted
 				}
 			}
 		}
