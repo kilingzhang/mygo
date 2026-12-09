@@ -24,7 +24,8 @@ mygo native add rust [dir]              # implement an existing module in anothe
 Pick Swift for what macOS and iOS offer only in Swift (their frameworks
 and views), Kotlin for Android's, and Rust or Zig for a crate or a C
 library on every desktop. A module may have several: iOS uses Swift when
-`Package.swift` names `.iOS`, Android Kotlin, macOS Swift when it names
+`Package.swift` names `.iOS`, else Rust when `Cargo.toml` has `ios = true`
+under `[package.metadata.mygo]`, Android Kotlin, macOS Swift when it names
 `.macOS` (or no platform), other platforms Rust, then Zig. Phones build
 modules with the app (`mygo dev -platform ios|android`), and `go test`
 does not run there.

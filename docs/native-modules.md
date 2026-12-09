@@ -30,11 +30,12 @@ language, built with that language's tools:
 |---|---|---|
 | `swift/` | Swift, as a Swift package | macOS and iOS, as its `Package.swift` names them (and Linux under `go test`, with Foundation alone) |
 | `kotlin/` | Kotlin, as an Android library of Gradle | Android |
-| `rust/` | Rust, as a crate | macOS, Linux, Windows |
+| `rust/` | Rust, as a crate | macOS, Linux, Windows, and iOS when its `Cargo.toml` asks for it |
 | `zig/` | Zig, as a package | macOS, Linux, Windows |
 
-A module may have several: each platform gets one, Swift on iOS, Kotlin on
-Android, Swift on macOS where there is one, and otherwise Rust, then Zig.
+A module may have several: each platform gets one, Swift on iOS (or a
+crate that asks for it), Kotlin on Android, Swift on macOS where there is
+one, and otherwise Rust, then Zig.
 So a module can use Apple's frameworks on Macs and iPhones, Android's on
 Android phones and a Rust crate elsewhere, behind the same Go interface
 (see [Phones](#phones)). The Go side says what a module does, and each directory how. On
@@ -540,7 +541,8 @@ returning a `*native.Buffer`, rather than taking one.
 
 iPhones and Android phones build a module from its sources, with the app:
 `mygo dev` and `mygo build` for `-platform ios` build its Swift with
-`xcodebuild` into a framework of the app, and for `-platform android` add
+`xcodebuild`, or its Rust with `cargo`, into a framework of the app, and
+for `-platform android` add
 its Kotlin to the app's Gradle build, one library per module. They never
 use published builds: iOS signs what it runs with the app, and an
 Android app's libraries are its own build. A module has no
@@ -564,6 +566,24 @@ shows them, to present from. A module for iOS alone names only `.iOS`:
 macOS then uses its Rust or Zig, as the SQLite plugin does. Swift packages,
 binary frameworks (`.binaryTarget`) and resources work as in Xcode, which
 builds them; iOS needs Xcode, not only its Command Line Tools.
+
+### Rust on iOS
+
+A crate that also targets the iPhone says so in its `Cargo.toml`:
+
+```toml
+[package.metadata.mygo]
+ios = true
+```
+
+iOS then builds it with `cargo` for the device or the simulator
+(`aarch64-apple-ios`, `aarch64-apple-ios-sim`; add them with `rustup target
+add`), for the app's oldest iOS (`IPHONEOS_DEPLOYMENT_TARGET`), and makes
+its `cdylib` a framework of the app, signed with it. Swift comes first on
+iOS: a module whose `Package.swift` names iOS uses its Swift there, and a
+crate that does not ask leaves the module unsupported on iOS, since most
+crates never targeted a phone. The same crate serves desktops and the
+iPhone, with `#[cfg(target_os = "ios")]` where they differ.
 
 ### Kotlin on Android
 

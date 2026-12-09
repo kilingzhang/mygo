@@ -14,32 +14,34 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/nativegen"
+	"github.com/egoist/mygo/internal/nativelib"
 )
 
 // Phones build an app's native modules with it, from their sources: on
-// iOS their Swift, with xcodebuild, into frameworks of the app; on Android
-// their Kotlin, a Gradle library each, into the app's Gradle build. Phones
-// take no libraries built elsewhere, as desktops do: iOS signs what it
-// runs with the app, and Android's libraries are the app's own build.
+// iOS their Swift, with xcodebuild, or their Rust, with cargo, into
+// frameworks of the app; on Android their Kotlin, a Gradle library each,
+// into the app's Gradle build. Phones take no libraries built elsewhere,
+// as desktops do: iOS signs what it runs with the app, and Android's
+// libraries are the app's own build.
 
 // phoneModule is a native module that an app for a phone builds with it.
 type phoneModule struct {
 	m     *nativegen.Module
-	local bool // outside the module cache: its directory may be written
+	lang  string // what implements it there (moduleLang)
+	local bool   // outside the module cache: its directory may be written
 	// deps are the modules it uses, which build before it.
 	deps []*phoneModule
 }
 
 // phoneModules returns the native modules of the app for goos (ios,
-// android) implemented in its language there, those a module uses before
-// it. It regenerates their generated files for a debug build, and checks
+// android) implemented in a language there (moduleLang), those a module
+// uses before it. It regenerates their generated files for a debug build, and checks
 // them for a release.
 func (c *Config) phoneModules(goos string, debug bool) ([]*phoneModule, error) {
 	dirs, err := appNativeModules(c, goos, "arm64")
 	if err != nil {
 		return nil, err
 	}
-	lang := map[string]string{"ios": "swift", "android": "kotlin"}[goos]
 	var list []*phoneModule
 	byDir := map[string]*phoneModule{}
 	var add func(m *nativegen.Module) (*phoneModule, error)
@@ -58,7 +60,7 @@ func (c *Config) phoneModules(goos string, debug bool) ([]*phoneModule, error) {
 				p.deps = append(p.deps, d)
 			}
 		}
-		if moduleLang(m.Dir, goos, "") != lang {
+		if p.lang = moduleLang(m.Dir, goos, ""); p.lang == "" {
 			// Unsupported here: package native says so as it loads.
 			byDir[m.Dir] = nil
 			return nil, nil
@@ -96,18 +98,16 @@ func (c *Config) phoneModules(goos string, debug bool) ([]*phoneModule, error) {
 	return list, nil
 }
 
-// iosModules builds the Swift of the app's native modules for t with
-// xcodebuild, which builds Swift packages for iOS as Xcode does (with
-// their dependencies, binary frameworks and resources), and puts their
+// iosModules builds the app's native modules for t and puts their
 // frameworks into the bundle's Frameworks, where package native loads
-// them, and their resource bundles into the bundle.
+// them: their Swift with xcodebuild, which builds Swift packages for iOS
+// as Xcode does (with their dependencies, binary frameworks and
+// resources, whose bundles go into the bundle), or their Rust with cargo
+// (rustFramework).
 func (t *iosToolchain) iosModules(ctx context.Context, c *Config, tk *task, work, bundle string, debug bool) error {
 	mods, err := c.phoneModules("ios", debug)
 	if err != nil || len(mods) == 0 {
 		return err
-	}
-	if _, err := exec.LookPath("xcodebuild"); err != nil {
-		return errors.New("the app's native modules are Swift packages, which xcodebuild builds for iOS: install Xcode")
 	}
 	config := "Release"
 	if debug {
@@ -124,6 +124,16 @@ func (t *iosToolchain) iosModules(ctx context.Context, c *Config, tk *task, work
 	products := map[*phoneModule]string{}
 	for _, p := range mods {
 		name := p.m.Name
+		if p.lang == "rust" {
+			tk.set("building the Rust of native module " + p.m.Package)
+			if err := t.rustFramework(c, p, work, frameworks); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := exec.LookPath("xcodebuild"); err != nil {
+			return errors.New("the app's native modules are Swift packages, which xcodebuild builds for iOS: install Xcode")
+		}
 		tk.set("building the Swift of native module " + p.m.Package)
 		derived := filepath.Join(work, "modules", name)
 		src := filepath.Join(p.m.Dir, "swift")
@@ -147,7 +157,10 @@ func (t *iosToolchain) iosModules(ctx context.Context, c *Config, tk *task, work
 		// frameworks.
 		var swiftFlags, ldFlags []string
 		for _, d := range p.deps {
-			dp := products[d]
+			dp, ok := products[d]
+			if !ok {
+				return fmt.Errorf("native module %s uses native module %s, which is Rust on iOS: its Swift links with Swift modules only", p.m.Package, d.m.Package)
+			}
 			swiftFlags = append(swiftFlags, "-I", dp)
 			ldFlags = append(ldFlags, "-F", dp, "-F", filepath.Join(dp, "PackageFrameworks"), "-framework", d.m.Name)
 		}
@@ -188,6 +201,72 @@ func (t *iosToolchain) iosModules(ctx context.Context, c *Config, tk *task, work
 		}
 	}
 	return nil
+}
+
+// rustFramework builds the Rust crate of native module p for t with cargo
+// and makes a framework of its library in frameworks: Name.framework/Name,
+// with the install name and the Info.plist of a framework Xcode builds,
+// which signing and App Store validation need. The crate builds in place,
+// into the module's .mygo/native/cargo as on desktops, or under work for a
+// module in the read-only module cache.
+func (t *iosToolchain) rustFramework(c *Config, p *phoneModule, work, frameworks string) error {
+	name := p.m.Name
+	targetDir := filepath.Join(work, "modules", name, "cargo")
+	if p.local {
+		root, err := nativelib.ModuleRoot(p.m.Dir)
+		if err != nil {
+			return err
+		}
+		targetDir = filepath.Join(root, ".mygo", "native", "cargo")
+	}
+	triple := t.rustTarget()
+	built, err := cargoRun{cmd: "build", target: triple, triple: triple, ext: ".dylib", targetDir: targetDir,
+		env: []string{"IPHONEOS_DEPLOYMENT_TARGET=" + t.minimumVersion}}.run(filepath.Join(p.m.Dir, "rust"))
+	if err != nil {
+		return fmt.Errorf("native module %s for iOS: %w", p.m.Package, err)
+	}
+	dir := filepath.Join(frameworks, name+".framework")
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	exe := filepath.Join(dir, name)
+	if err := copyFile(built, exe, 0o755); err != nil {
+		return err
+	}
+	if out, err := exec.Command("xcrun", "install_name_tool", "-id", "@rpath/"+name+".framework/"+name, exe).CombinedOutput(); err != nil {
+		return fmt.Errorf("install_name_tool of native module %s: %v\n%s", p.m.Package, err, bytes.TrimSpace(out))
+	}
+	platform := "iPhoneOS"
+	if t.simulator {
+		platform = "iPhoneSimulator"
+	}
+	info := map[string]any{
+		"CFBundleIdentifier":            c.Identifier + ".native." + name,
+		"CFBundleExecutable":            name,
+		"CFBundleName":                  name,
+		"CFBundlePackageType":           "FMWK",
+		"CFBundleShortVersionString":    "1.0",
+		"CFBundleVersion":               "1",
+		"CFBundleInfoDictionaryVersion": "6.0",
+		"CFBundleDevelopmentRegion":     "en",
+		"CFBundleSupportedPlatforms":    []any{platform},
+		"MinimumOSVersion":              t.minimumVersion,
+	}
+	return os.WriteFile(filepath.Join(dir, "Info.plist"), plistBytes(info), 0o644)
+}
+
+// rustTarget is the toolchain's Rust target, which rustup installs.
+func (t *iosToolchain) rustTarget() string {
+	switch {
+	case !t.simulator:
+		return "aarch64-apple-ios"
+	case t.goarch == "amd64":
+		return "x86_64-apple-ios"
+	}
+	return "aarch64-apple-ios-sim"
 }
 
 // makeWritable lets the files under dir, copied from the module cache, be

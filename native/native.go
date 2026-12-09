@@ -101,6 +101,9 @@ type Module struct {
 	// SwiftOS are the systems its Swift runs on, from the platforms of its
 	// Package.swift: macos, ios.
 	SwiftOS []string
+	// RustIOS is whether its Rust runs on iOS too, which its Cargo.toml
+	// asks for.
+	RustIOS bool
 	// MinMacOS and MinIOS are the oldest macOS and iOS the Swift runs on,
 	// from the platforms of its Package.swift.
 	MinMacOS, MinIOS string
@@ -119,21 +122,22 @@ type Module struct {
 }
 
 // supported reports whether an implementation of the module runs here:
-// on phones their own language, Swift on iOS and Kotlin on Android;
-// elsewhere Rust and Zig everywhere package ffi loads libraries, Swift on
-// macOS, and on Linux under go test and go run.
+// on phones their own language, Swift on iOS and Kotlin on Android, and
+// on iOS Rust whose crate asks for it; elsewhere Rust and Zig everywhere
+// package ffi loads libraries, Swift on macOS, and on Linux under go test
+// and go run.
 func (m *Module) supported() bool {
-	return supportedOn(runtime.GOOS, m.Langs, m.SwiftOS, mygo.App.IsPackaged())
+	return supportedOn(runtime.GOOS, m.Langs, m.SwiftOS, m.RustIOS, mygo.App.IsPackaged())
 }
 
-func supportedOn(goos string, langs, swiftOS []string, packaged bool) bool {
+func supportedOn(goos string, langs, swiftOS []string, rustIOS, packaged bool) bool {
 	if len(swiftOS) == 0 {
 		swiftOS = []string{"macos"}
 	}
 	for _, l := range langs {
 		switch goos {
 		case "ios":
-			if l == "swift" && slices.Contains(swiftOS, "ios") {
+			if l == "swift" && slices.Contains(swiftOS, "ios") || l == "rust" && rustIOS {
 				return true
 			}
 		case "android":

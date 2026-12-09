@@ -130,40 +130,62 @@ func buildCargo(root, src string, lib nativelib.Library, goos, goarch, minMacOS 
 	if goos == "darwin" && runtime.GOOS != "darwin" {
 		return "", errMacOSOnly
 	}
+	r := cargoRun{cmd: "build", target: triple, triple: triple, args: lib.Build.Args, ext: nativelib.Ext(goos),
+		targetDir: filepath.Join(root, ".mygo", "native", "cargo")}
+	if zigbuild(goos, goarch) {
+		r.cmd = "zigbuild"
+		if goos == "linux" {
+			r.target += ".2.28"
+		}
+	}
+	if goos == "darwin" {
+		r.env = append(r.env, "MACOSX_DEPLOYMENT_TARGET="+cmp.Or(minMacOS, "12.0"))
+	}
+	if r.cmd == "build" && goos != "windows" && (goos != runtime.GOOS || goarch != runtime.GOARCH) {
+		r.hint = "cargo-zigbuild (cargo install cargo-zigbuild, with Zig) links for other platforms"
+	}
+	return r.run(src)
+}
+
+// cargoRun is a build of a crate's cdylib with cargo.
+type cargoRun struct {
+	cmd       string   // build, or zigbuild
+	target    string   // what --target names
+	triple    string   // the Rust target in it, which rustup installs
+	args      []string // the library's own arguments
+	env       []string
+	ext       string // of the library's file: .dylib, .so, .dll
+	targetDir string // CARGO_TARGET_DIR
+	hint      string // what a failure suggests, when the target is installed
+}
+
+// run builds the cdylib of the crate in src, in the release profile unless
+// the arguments pick another, and returns its file.
+func (r cargoRun) run(src string) (string, error) {
 	if _, err := exec.LookPath("cargo"); err != nil {
 		return "", errors.New("cargo is not installed: get it from https://rustup.rs")
 	}
-	cmd, target := "build", triple
-	if zigbuild(goos, goarch) {
-		cmd = "zigbuild"
-		if goos == "linux" {
-			target += ".2.28"
-		}
-	}
 	manifest := filepath.Join(src, "Cargo.toml")
-	args := []string{cmd, "--lib", "--manifest-path", manifest, "--target", target, "--message-format=json-render-diagnostics"}
-	// The release profile, unless the arguments pick another.
-	if !slices.ContainsFunc(lib.Build.Args, func(a string) bool {
+	args := []string{r.cmd, "--lib", "--manifest-path", manifest, "--target", r.target, "--message-format=json-render-diagnostics"}
+	if !slices.ContainsFunc(r.args, func(a string) bool {
 		return a == "--release" || a == "-r" || a == "--profile" || strings.HasPrefix(a, "--profile=")
 	}) {
 		args = append(args, "--release")
 	}
-	args = append(args, lib.Build.Args...)
+	args = append(args, r.args...)
 	c := exec.Command("cargo", args...)
-	c.Env = append(os.Environ(), "CARGO_TARGET_DIR="+filepath.Join(root, ".mygo", "native", "cargo"))
-	if goos == "darwin" {
-		c.Env = append(c.Env, "MACOSX_DEPLOYMENT_TARGET="+cmp.Or(minMacOS, "12.0"))
-	}
+	c.Env = append(os.Environ(), "CARGO_TARGET_DIR="+r.targetDir)
+	c.Env = append(c.Env, r.env...)
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
 	if err := c.Run(); err != nil {
 		msg := tail(stderr.String(), 40)
 		if strings.Contains(msg, "target may not be installed") {
-			msg += "\n\nInstall the target with: rustup target add " + triple
-		} else if cmd == "build" && goos != "windows" && (goos != runtime.GOOS || goarch != runtime.GOARCH) {
-			msg += "\n\ncargo-zigbuild (cargo install cargo-zigbuild, with Zig) links for other platforms"
+			msg += "\n\nInstall the target with: rustup target add " + r.triple
+		} else if r.hint != "" {
+			msg += "\n\n" + r.hint
 		}
-		return "", fmt.Errorf("cargo %s: %v\n%s", cmd, err, msg)
+		return "", fmt.Errorf("cargo %s: %v\n%s", r.cmd, err, msg)
 	}
 	// The messages name what cargo built; the crate's own cdylib is the
 	// library.
@@ -171,7 +193,6 @@ func buildCargo(root, src string, lib nativelib.Library, goos, goarch, minMacOS 
 	if err != nil {
 		return "", err
 	}
-	ext := nativelib.Ext(goos)
 	var found string
 	sc := bufio.NewScanner(&stdout)
 	sc.Buffer(nil, 16<<20)
@@ -188,7 +209,7 @@ func buildCargo(root, src string, lib nativelib.Library, goos, goarch, minMacOS 
 			continue
 		}
 		for _, f := range m.Filenames {
-			if strings.HasSuffix(f, ext) {
+			if strings.HasSuffix(f, r.ext) {
 				found = f
 			}
 		}

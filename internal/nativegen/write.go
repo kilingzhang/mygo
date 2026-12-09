@@ -119,6 +119,32 @@ func platformVersion(re *regexp.Regexp, data []byte) (string, bool) {
 // the platforms of its Package.swift, or "" when it names none.
 func MinMacOS(dir string) string { return SwiftPlatformsOf(dir).MinMacOS }
 
+var (
+	mygoTable = regexp.MustCompile(`(?m)^[ \t]*\[package\.metadata\.mygo\][ \t]*(?:#.*)?$`)
+	nextTable = regexp.MustCompile(`(?m)^[ \t]*\[`)
+	iosTrue   = regexp.MustCompile(`(?m)^[ \t]*ios[ \t]*=[ \t]*true[ \t]*(?:#.*)?$`)
+)
+
+// RustIOS reports whether the Rust crate of the module in dir runs on iOS
+// too, which its Cargo.toml asks for with ios = true under
+// [package.metadata.mygo]. Rust runs on every desktop; an iOS app builds a
+// crate only when it says so, since most crates never targeted a phone.
+func RustIOS(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "rust", "Cargo.toml"))
+	if err != nil {
+		return false
+	}
+	at := mygoTable.FindIndex(data)
+	if at == nil {
+		return false
+	}
+	table := data[at[1]:]
+	if next := nextTable.FindIndex(table); next != nil {
+		table = table[:next[0]]
+	}
+	return iosTrue.Match(table)
+}
+
 // Result is what Generate wrote.
 type Result struct {
 	Module  *Module
