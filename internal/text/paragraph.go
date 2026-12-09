@@ -3,6 +3,7 @@ package text
 import (
 	"math"
 	"slices"
+	"strings"
 	"unicode"
 
 	"github.com/go-text/typesetting/segmenter"
@@ -18,7 +19,11 @@ const softHyphen = '\u00AD'
 // a soft hyphen ends with a hyphen, for which only Pango leaves room: one
 // that does not fit with it is broken again, narrower by the hyphen.
 // So is a line that does not fit with the padding of its spans' pieces
-// (Span.PaddingX), which engines know nothing of: narrower by it.
+// (Span.PaddingX), which engines know nothing of: narrower by it. A word
+// wider than a line breaks inside itself, wherever its first line ends, and
+// that can be right before the full stop that closes the sentence, which
+// then stands alone at the start of the next line: that line ends a rune
+// earlier (strandsPunctuation).
 // What follows the indented line, or a line that broke elsewhere then, is
 // broken anew: a paragraph without either is shaped once. hy is nil for a
 // text without soft hyphens.
@@ -29,7 +34,10 @@ func (s *System) breakLines(text []rune, style Style, spans []Span, width, inden
 	}
 	pads := padded(spans)
 	if indent <= 0 && hy == nil && !pads {
-		return e.shape(text, style, spans, width, rtl, wholeWords)
+		lines := e.shape(text, style, spans, width, rtl, wholeWords)
+		if !slices.ContainsFunc(lines, func(l shapedLine) bool { return strandsPunctuation(text, l) }) {
+			return lines
+		}
 	}
 	var out []shapedLine
 	for pos := 0; pos < len(text); {
@@ -68,6 +76,15 @@ func (s *System) breakLines(text []rune, style Style, spans []Span, width, inden
 					// Its one word overflows with its padding, as without.
 				}
 			}
+			if strandsPunctuation(text, l) {
+				// The word's last rune goes down with the mark.
+				short := e.shape(text[l.start:l.end-1], style, spansIn(spans, l.start, l.end-1), limit, rtl, wholeWords)
+				if len(short) == 1 && short[0].end == l.end-1-l.start {
+					offsetLines(short, l.start)
+					out = append(out, short[0])
+					break
+				}
+			}
 			out = append(out, l)
 		}
 		end := out[len(out)-1].end
@@ -77,6 +94,30 @@ func (s *System) breakLines(text []rune, style Style, spans []Span, width, inden
 		pos = end
 	}
 	return out
+}
+
+// strandsPunctuation reports whether line l of text, which is not the last,
+// ends in the middle of a word right before a mark that closes a sentence,
+// a clause or a bracket, as the full stop after a file's name. Lines break
+// there only for a word wider than the line, and then anywhere; the mark
+// alone on the next line reads as a stray dot. A mark that starts a word,
+// as the dot of an extension, is not one.
+func strandsPunctuation(text []rune, l shapedLine) bool {
+	i := l.end
+	if i >= len(text) || i-l.start < 2 {
+		return false
+	}
+	if prev := text[i-1]; prev >= 0x80 || prev <= ' ' || strings.ContainsRune("([{\"'", prev) {
+		return false
+	}
+	if !strings.ContainsRune(".,;:!?)]}", text[i]) {
+		return false
+	}
+	if i+1 == len(text) {
+		return true
+	}
+	next := text[i+1]
+	return unicode.IsSpace(next) || strings.ContainsRune(".,;:!?)]}", next)
 }
 
 // padded reports whether a span pads its pieces of lines (Span.PaddingX,
