@@ -19,7 +19,8 @@ func SourceLine(hash string) string { return "mygo:native " + Version + " " + ha
 
 // GenerateGo writes the Go side: the module's description, a constructor
 // per entry point and the values that call the implementation, which is
-// in the languages langs; sp are the platforms of its Swift.
+// in the languages langs; sp are the platforms of its Swift, and its
+// Cargo.toml says whether its Rust runs on iOS (RustIOS).
 func GenerateGo(m *Module, langs []string, sp SwiftPlatforms) ([]byte, error) {
 	var b bytes.Buffer
 	g := &goGen{m: m, b: &b, w: newWire(m)}
@@ -38,9 +39,15 @@ func GenerateGo(m *Module, langs []string, sp SwiftPlatforms) ([]byte, error) {
 	if !slices.Contains(langs, "swift") {
 		sp = SwiftPlatforms{}
 	}
+	// Only modules whose crate asks for iOS say so, which leaves the
+	// others' generated files as they were.
+	rustIOS := ""
+	if slices.Contains(langs, "rust") && RustIOS(m.Dir) {
+		rustIOS = " RustIOS: true,"
+	}
 	fmt.Fprintf(&b, `
 // _module describes the module to the runtime.
-var _module = &_native.Module{Name: %q, Symbol: %q, Langs: []string{%s}, SwiftOS: []string{%s}, MinMacOS: %q, MinIOS: %q, Kotlin: %q, Dir: _dir(), Errors: []*_native.Error{%s}, Deps: []string{%s}}
+var _module = &_native.Module{Name: %q, Symbol: %q, Langs: []string{%s}, SwiftOS: []string{%s},%s MinMacOS: %q, MinIOS: %q, Kotlin: %q, Dir: _dir(), Errors: []*_native.Error{%s}, Deps: []string{%s}}
 
 // _dir returns the package's directory when the binary knows it, where
 // mygo dev builds the implementation for go test and go run.
@@ -51,7 +58,7 @@ func _dir() string {
 	}
 	return _filepath.Dir(file)
 }
-`, m.Name, m.Package, quoteAll(langs), quoteAll(sp.OS), sp.MinMacOS, sp.MinIOS, kotlin, strings.Join(errs, ", "), strings.Join(deps, ", "))
+`, m.Name, m.Package, quoteAll(langs), quoteAll(sp.OS), rustIOS, sp.MinMacOS, sp.MinIOS, kotlin, strings.Join(errs, ", "), strings.Join(deps, ", "))
 	// The values of the platform's interfaces, which other modules wrap
 	// by name.
 	var wraps []string

@@ -17,22 +17,23 @@ import (
 // builds one per platform (moduleLang). On desktops that is the library
 // named after the module, which its package's mygo-plugin.json publishes
 // with no build, since its languages are how it builds. Phones build
-// their modules with the app, from their sources: iOS's Swift into
-// frameworks of the app (iosModules), Android's Kotlin into its Gradle
-// build (androidModules).
+// their modules with the app, from their sources: iOS's Swift or Rust
+// into frameworks of the app (iosModules), Android's Kotlin into its
+// Gradle build (androidModules).
 
 // moduleLang returns the language that implements the module in dir on
 // goos, or "" when none does: on iOS Swift, when its Package.swift names
-// iOS; on Android Kotlin; on macOS Swift first, when its Package.swift
-// names macOS or no platform, which reaches Apple's frameworks, then Rust
-// and Zig; elsewhere Rust, then Zig. Swift serves Linux under go test and
-// go run only (prepareNative). lang, when not "", picks the module's
+// iOS, then Rust, when its Cargo.toml asks for iOS (nativegen.RustIOS); on
+// Android Kotlin; on macOS Swift first, when its Package.swift names macOS
+// or no platform, which reaches Apple's frameworks, then Rust and Zig;
+// elsewhere Rust, then Zig. Swift serves Linux under go test and go run
+// only (prepareNative). lang, when not "", picks the module's
 // implementation in it instead, where it has one.
 func moduleLang(dir, goos, lang string) string {
 	var langs []string
 	switch goos {
 	case "ios":
-		langs = []string{"swift"}
+		langs = []string{"swift", "rust"}
 	case "android":
 		langs = []string{"kotlin"}
 	case "darwin":
@@ -46,12 +47,12 @@ func moduleLang(dir, goos, lang string) string {
 		case lang == "swift" && goos != "darwin" && goos != "linux" && goos != "ios",
 			lang == "kotlin" && goos != "android",
 			lang != "kotlin" && goos == "android",
-			lang != "swift" && goos == "ios":
+			lang != "swift" && lang != "rust" && goos == "ios":
 			langs = nil
 		}
 	}
 	for _, l := range langs {
-		if !nativegen.HasLang(dir, l) {
+		if !nativegen.HasLang(dir, l) || l == "rust" && goos == "ios" && !nativegen.RustIOS(dir) {
 			continue
 		}
 		if l == "swift" && (goos == "ios" || goos == "darwin") {
