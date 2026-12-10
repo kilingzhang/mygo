@@ -100,6 +100,14 @@ type Options struct {
 	// RichTokens, when true, enhances <kbd> keycaps, HTTP method and status
 	// badges, RFC3339/Unix timestamps, and 5-field cron expressions.
 	RichTokens bool
+	// InlineChip, when set, finds the app's own chips in the text of a
+	// paragraph, as a chat shows the $skill its user typed: it is asked for
+	// each run of text that is its source's bytes, given the run, and
+	// returns the chips in it, in order and within it. It is asked again
+	// whenever the paragraph changes, so it may look up what the app has at
+	// hand, as in a map. A chip is clickable and shows a tooltip as
+	// OnTokenClick and TokenPreview say, with TokenKind TokenSkill.
+	InlineChip func(text string) []InlineChip
 	// OnTokenClick, when set, handles clicks on interactive enriched tokens
 	// (colors, gradients, timestamps, cron expressions).
 	OnTokenClick func(c *ui.Context, tok InlineToken)
@@ -169,6 +177,24 @@ type Options struct {
 type InlineObject struct {
 	Width, Height, Depth float32
 	Draw                 func(p *ui.Painter, r ui.Rect)
+}
+
+// InlineChip is a chip Options.InlineChip finds in a paragraph's text, as a
+// chat shows the $skill its user typed: Raw is its text, Start and End its
+// bytes in the run it was found in, Dest where a click goes, and the rest
+// how it looks: its text color, fill, border, radius, padding and weight, as
+// a composer's own chip does.
+type InlineChip struct {
+	Raw, Dest   string
+	Start, End  int
+	Color       Color
+	Background  Color
+	Border      Color
+	BorderWidth float32
+	Radius      float32
+	PaddingX    float32
+	PaddingY    float32
+	Weight      int
 }
 
 // View shows src, finished Markdown, as it reads: CommonMark and what
@@ -635,6 +661,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	}
 	sb.colorLiterals = st.o.ColorLiterals
 	sb.richTokens = st.o.RichTokens
+	sb.inlineChip = st.o.InlineChip
 	sb.interactiveTokens = st.o.hasInteractiveTokens()
 	sb.build(&pc.p, base)
 	return &pc.p

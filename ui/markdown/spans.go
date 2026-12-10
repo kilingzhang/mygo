@@ -86,6 +86,8 @@ type spanStyle struct {
 	decoColor           Color
 	borderW             float32
 	borderColor         Color
+	radius              float32
+	padX, padY          float32
 	size                float32
 	font                string
 	inLink, pendingLink bool
@@ -112,6 +114,9 @@ type spanBuilder struct {
 	linkIcon func(dest string, size float32) (InlineObject, bool)
 	// linkColor colors links (Options.LinkColor).
 	linkColor func(dest string) Color
+	// inlineChip finds the app's own chips in the text of a paragraph
+	// (Options.InlineChip).
+	inlineChip func(text string) []InlineChip
 	// resolve makes mentions, references and code links (Options.Resolve
 	// and CodeLink), and resolvers says which of those are set.
 	resolve   func(in parser.Inline) (string, bool)
@@ -296,6 +301,12 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 			sp.Color = th.Text.Alpha(0.92)
 		}
 	}
+	if s.radius > 0 {
+		sp.Radius = s.radius
+	}
+	if s.padX > 0 || s.padY > 0 {
+		sp.PaddingX, sp.PaddingY = s.padX, s.padY
+	}
 	if s.inLink && th.LinkWeight > s.weight {
 		sp.Weight = th.LinkWeight
 	}
@@ -359,7 +370,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 		switch n.Kind {
 		case parser.Text:
 			exact := n.End-n.Start == len(n.Text) && sb.d.Source()[n.Start:n.End] == n.Text
-			if sb.colorLiterals || sb.richTokens {
+			if sb.colorLiterals || sb.richTokens || sb.inlineChip != nil {
 				sb.addTextEnriched(n, exact, sb.htmlStyle(s), link)
 			} else {
 				sb.addText(n, exact, sb.htmlStyle(s), link)

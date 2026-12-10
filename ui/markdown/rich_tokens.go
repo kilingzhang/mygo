@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ const (
 	TokenGradient
 	TokenTimestamp
 	TokenCron
+	TokenSkill
 )
 
 // InlineToken describes an interactive enriched inline token inside a
@@ -26,6 +28,7 @@ const (
 type InlineToken struct {
 	Kind     TokenKind
 	Raw      string
+	Dest     string
 	Color    Color
 	Gradient []Color
 	UnixNano int64
@@ -530,6 +533,44 @@ func (sb *spanBuilder) endTokenPiece() {
 	sb.cur = nil
 }
 
+// addChips shows the chips Options.InlineChip found in a run of text: the
+// text before and after each as it was, and each chip as an interactive
+// token in the style the app gave it.
+func (sb *spanBuilder) addChips(text string, src, end int, s spanStyle, link int, chips []InlineChip) {
+	slices.SortFunc(chips, func(a, b InlineChip) int { return a.Start - b.Start })
+	cursor := 0
+	for _, chip := range chips {
+		if chip.Start < cursor || chip.End > len(text) || chip.Start >= chip.End {
+			continue
+		}
+		if chip.Start > cursor {
+			sb.add(text[cursor:chip.Start], src+cursor, src+chip.Start, true, s, link)
+		}
+		if link == -1 {
+			sb.startTokenPiece(InlineToken{Kind: TokenSkill, Raw: chip.Raw, Dest: chip.Dest})
+		}
+		cs := s
+		cs.color = chip.Color
+		cs.bg = chip.Background
+		cs.borderW = chip.BorderWidth
+		cs.borderColor = chip.Border
+		cs.radius = chip.Radius
+		cs.padX = chip.PaddingX
+		cs.padY = chip.PaddingY
+		if chip.Weight > 0 {
+			cs.weight = chip.Weight
+		}
+		sb.add(text[chip.Start:chip.End], src+chip.Start, src+chip.End, true, cs, link)
+		if link == -1 {
+			sb.endTokenPiece()
+		}
+		cursor = chip.End
+	}
+	if cursor < len(text) {
+		sb.add(text[cursor:], src+cursor, end, true, s, link)
+	}
+}
+
 func (sb *spanBuilder) addSwatchObject(src int, s spanStyle, link int, widthRatio float32, makeDraw func(w, h, lead, fadeAlpha float32) func(*ui.Painter, ui.Rect)) {
 	size := sb.th.FontSize
 	if s.size != 0 {
@@ -720,6 +761,12 @@ func (sb *spanBuilder) addTextEnriched(n *parser.Inline, exact bool, s spanStyle
 	if s.kbd {
 		sb.add(n.Text, n.Start, n.End, true, s, link)
 		return
+	}
+	if sb.inlineChip != nil {
+		if chips := sb.inlineChip(n.Text); len(chips) > 0 {
+			sb.addChips(n.Text, n.Start, n.End, s, link, chips)
+			return
+		}
 	}
 	text := n.Text
 	checkColor := sb.colorLiterals && strings.ContainsAny(text, "#rRhHoOlLcC")
