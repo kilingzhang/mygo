@@ -141,9 +141,11 @@ func newLinearImage(op *scene.Op, inv scene.Affine) linearImage {
 		return linearImage{}
 	}
 	src := unflipped(op.Src)
-	l := linearImage{ok: true, pix: img.Pix, w: img.W, minX: int(src.X), minY: int(src.Y), opacity: opacityOf(op.Opacity)}
-	l.maxX, l.maxY = int(math.Ceil(float64(src.X+src.W)))-1, int(math.Ceil(float64(src.Y+src.H)))-1
-	l.maxX, l.maxY = min(l.maxX, img.W-1), min(l.maxY, img.H-1)
+	l := linearImage{ok: true, pix: img.Pix, w: img.W, minX: min(max(int(src.X), 0), img.W-1), minY: min(max(int(src.Y), 0), img.H-1), opacity: opacityOf(op.Opacity)}
+	l.maxX, l.maxY = min(max(int(math.Ceil(float64(src.X+src.W)))-1, 0), img.W-1), min(max(int(math.Ceil(float64(src.Y+src.H)))-1, 0), img.H-1)
+	if l.minX > l.maxX || l.minY > l.maxY {
+		return linearImage{} // a degenerate range: the general path draws nothing
+	}
 	return l
 }
 
