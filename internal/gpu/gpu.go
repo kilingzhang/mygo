@@ -319,6 +319,7 @@ type Builder struct {
 	corners      scene.ClipCorners
 	pushes       []int
 	clipShapes   []scene.ClipShape
+	maskShapes   []scene.ClipShape
 	maskSlots    []clipMaskSlot
 	maskUsed     int
 	frame        uint64
