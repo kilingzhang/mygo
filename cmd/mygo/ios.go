@@ -969,6 +969,9 @@ const (
 	icloudDevelopmentContainersKey = "com.apple.developer.icloud-container-development-container-identifiers"
 	ubiquityContainersKey          = "com.apple.developer.ubiquity-container-identifiers"
 	ubiquityKVStoreKey             = "com.apple.developer.ubiquity-kvstore-identifier"
+
+	healthKitAccessKey     = "com.apple.developer.healthkit.access"
+	healthKitBackgroundKey = "com.apple.developer.healthkit.background-delivery"
 )
 
 // signingEntitlements are those the app is signed with: the profile's, whose
@@ -984,13 +987,16 @@ func (p *profile) signingEntitlements(c *Config) (map[string]any, error) {
 		return nil, err
 	}
 	// A plugin's need shows now, not as the app first asks for it on a phone.
+	var asked map[string]any
 	if plugins, err := c.mobilePlugins("ios"); err == nil {
-		for k := range plugins.entitlements() {
+		asked = plugins.entitlements()
+		for k := range asked {
 			if _, ok := p.entitlements[k]; !ok {
 				return nil, fmt.Errorf("a plugin of the app needs the entitlement %s, which %q has not: turn on its capability for %s at developer.apple.com, then make the profile again", k, p.name, c.Identifier)
 			}
 		}
 	}
+	narrowHealthKitEntitlements(ent, asked)
 	delete(ent, associatedDomainsKey)
 	if domains := c.IOS.associatedDomains(); len(domains) > 0 {
 		if !p.allowsAssociatedDomains() {
@@ -999,6 +1005,20 @@ func (p *profile) signingEntitlements(c *Config) (map[string]any, error) {
 		ent[associatedDomainsKey] = domains
 	}
 	return ent, nil
+}
+
+// narrowHealthKitEntitlements leaves out what the HealthKit capability only
+// offers: a profile allows medical records and deliveries in the background to
+// every app with HealthKit, and an app that claimed them would have to explain
+// them to App Review. A plugin that needs one asks for it.
+func narrowHealthKitEntitlements(ent, asked map[string]any) {
+	for _, k := range []string{healthKitAccessKey, healthKitBackgroundKey} {
+		if v, ok := asked[k]; ok {
+			ent[k] = v
+		} else {
+			delete(ent, k)
+		}
+	}
 }
 
 // resolveICloudEntitlements fills in the iCloud values a profile leaves

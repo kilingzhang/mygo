@@ -452,6 +452,33 @@ func TestSigningEntitlementsICloud(t *testing.T) {
 	}
 }
 
+// A profile offers medical records and background deliveries to every app with
+// HealthKit. The app claims them only when a plugin asks.
+func TestSigningEntitlementsHealthKit(t *testing.T) {
+	const healthKit = "com.apple.developer.healthkit"
+	p := &profile{name: "store", team: "TEAM", kind: "app-store", entitlements: map[string]any{
+		"application-identifier": "TEAM.app.kong",
+		healthKit:                true,
+		healthKitAccessKey:       []any{"health-records"},
+		healthKitBackgroundKey:   true,
+	}}
+	ent, err := p.signingEntitlements(&Config{Identifier: "app.kong"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ent[healthKit] != true || ent[healthKitAccessKey] != nil || ent[healthKitBackgroundKey] != nil {
+		t.Errorf("entitlements: %v", ent)
+	}
+	if p.entitlements[healthKitBackgroundKey] != true {
+		t.Error("the profile's own entitlements changed")
+	}
+	ent = map[string]any{healthKitAccessKey: []any{"health-records"}, healthKitBackgroundKey: true}
+	narrowHealthKitEntitlements(ent, map[string]any{healthKitBackgroundKey: true})
+	if ent[healthKitBackgroundKey] != true || ent[healthKitAccessKey] != nil {
+		t.Errorf("with a plugin that asks for background deliveries: %v", ent)
+	}
+}
+
 // android.extractNativeLibs reaches the host's Gradle build as a property,
 // which turns on the legacy packaging of jniLibs: AGP then writes
 // android:extractNativeLibs="true", which a module's manifest cannot.
