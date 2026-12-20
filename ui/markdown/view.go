@@ -941,8 +941,11 @@ func (st *viewState) list(c *ui.Context, i int, base spanStyle) ui.Element {
 	}
 	width := th.em(th.ListIndent)
 	if b.Ordered {
+		// The numbers show with tabular figures (marker), each as wide as
+		// a 0, so the widest is the last one's count of 0s: measured as
+		// itself, a narrow 1 in "12." left "10." too wide for the column.
 		last := b.Number + max(0, st.countChildren(i)-1)
-		w, _ := c.MeasureText(0, ui.Span{Text: itoa(last) + string(b.Marker), Font: th.Font, Size: th.FontSize})
+		w, _ := c.MeasureText(0, ui.Span{Text: strings.Repeat("0", len(itoa(last))) + string(b.Marker), Font: th.Font, Size: th.FontSize})
 		width = max(width, w+th.em(0.5))
 	}
 	col := ui.Column(c).Role(ui.RoleList)
@@ -1022,7 +1025,7 @@ func (st *viewState) marker(c *ui.Context, list *parser.Block, j, n, depth int, 
 				cb.Border(1.5, th.Muted)
 			}
 		case list.Ordered:
-			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).TextAlign(ui.End).FontFeatures("tnum")
+			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).TextAlign(ui.End).FontFeatures("tnum").NoWrap()
 		default:
 			bullets := [...]string{"•", "◦", "▪"}
 			ui.Text(c, bullets[min(depth, 2)]).TextColor(th.Muted).Width(width - th.em(0.5)).TextAlign(ui.Center)
