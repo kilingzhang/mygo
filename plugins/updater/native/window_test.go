@@ -2,6 +2,7 @@ package native
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"slices"
@@ -326,6 +327,29 @@ func TestLayout(t *testing.T) {
 		tt.Frame()
 		if bullet, item := find("•"), find("פריט בעברית"); bullet.X < item.X {
 			t.Errorf("rtl %v: the bullet of Hebrew notes at %v, the item at %v", rtl, bullet, item)
+		}
+	}
+}
+
+// Release notes numbered past nine keep each number on one line.
+func TestNotesNumbersStayOnOneLine(t *testing.T) {
+	var src strings.Builder
+	for i := 1; i <= 12; i++ {
+		fmt.Fprintf(&src, "%d. Fixed item %d\n", i, i)
+	}
+	s := newSession(available(1, src.String()))
+	tt := ui.NewTester(newWindow(s).view, frontend.ReleaseWidth, 2000)
+	one, ok := tt.Find("9.")
+	if !ok || one.H == 0 {
+		t.Fatalf("no 9. in %q", tt.Texts())
+	}
+	for _, k := range []string{"10.", "12."} {
+		r, ok := tt.Find(k)
+		if !ok {
+			t.Fatalf("no %s in %q", k, tt.Texts())
+		}
+		if r.H > one.H+1 {
+			t.Errorf("%q is %.1f DIPs high, one line is %.1f", k, r.H, one.H)
 		}
 	}
 }

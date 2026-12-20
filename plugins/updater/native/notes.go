@@ -91,6 +91,15 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) ui.Elemen
 		size := headingSizes[min(b.Level, len(headingSizes))-1]
 		return paragraph(c, t, b.Inlines).FontSize(t.Rem(size)).Bold()
 	case markdown.List:
+		// The markers' column is as wide as the last number needs, with the
+		// tabular figures it shows them with, so that a tenth item keeps its
+		// "10." on one line.
+		markerW := float32(20)
+		if b.Ordered {
+			if w, _ := c.MeasureText(0, ui.Span{Text: strconv.Itoa(len(b.Items)) + ".", Features: "tnum"}); w+7 > markerW {
+				markerW = w + 7
+			}
+		}
 		return ui.Column(c).Children(func() {
 			for i, item := range b.Items {
 				row := ui.Row(c).AlignItems(ui.Start)
@@ -103,7 +112,10 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) ui.Elemen
 						marker = strconv.Itoa(i+1) + "."
 					}
 					// The marker ends next to the item.
-					m := ui.Text(c, marker).Width(20).Shrink(0)
+					m := ui.Text(c, marker).Width(markerW).NoWrap().Shrink(0)
+					if b.Ordered {
+						m.FontFeatures("tnum")
+					}
 					if n.rtl {
 						m.Padding(0, 0, 0, 6)
 					} else {
