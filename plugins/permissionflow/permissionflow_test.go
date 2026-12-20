@@ -38,8 +38,8 @@ func TestPermissions(t *testing.T) {
 			t.Errorf("Windows' %s: %+v", p, c)
 		}
 	}
-	if macDraggable(Microphone) || !macDraggable(Accessibility) || !macDraggable(FullDiskAccess) {
-		t.Error("the wrong pages take drags")
+	if macCanAdd(Microphone) || !macCanAdd(Accessibility) || !macCanAdd(FullDiskAccess) {
+		t.Error("the wrong pages allow adding apps")
 	}
 }
 
@@ -189,9 +189,8 @@ func TestPermissionTitlesFollowLocale(t *testing.T) {
 		Bluetooth:       "蓝牙",
 		MediaAppleMusic: "媒体与 Apple Music",
 	}
-	// macOS 27 renamed Accessibility.
-	if title(Accessibility, "") != "" {
-		want[Accessibility] = "设备控制与数据访问"
+	if runtime.GOOS == "darwin" {
+		delete(want, Accessibility) // TestAccessibilityTitle checks the version-specific name.
 	}
 	for p, want := range want {
 		if got := p.Title(); got != want {
@@ -249,16 +248,16 @@ func TestScreenOf(t *testing.T) {
 
 func TestMainSettingsWindow(t *testing.T) {
 	main := rect{300, 100, 715, 600}
-	got, ok := mainSettingsWindow([]settingsWindow{
+	windows := []settingsWindow{
 		{bounds: rect{0, 0, 30, 30}, alpha: 1},                // a helper
 		{bounds: rect{0, 0, 2000, 2000}, layer: 25, alpha: 1}, // a layer above
 		{bounds: rect{0, 0, 1000, 1000}, alpha: 0},            // not showing
 		{bounds: main, alpha: 1},
-	})
-	if !ok || got != main {
-		t.Errorf("window %v, %v, want %v", got, ok, main)
 	}
-	if _, ok := mainSettingsWindow(nil); ok {
+	if got := mainSettingsWindow(windows, 0); got != 3 {
+		t.Errorf("window %v, want the main window at 3", got)
+	}
+	if mainSettingsWindow(nil, 0) != -1 {
 		t.Error("a window among none")
 	}
 }
