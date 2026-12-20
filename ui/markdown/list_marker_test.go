@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -29,5 +31,32 @@ func TestOrderedListNumbersStayOnOneLine(t *testing.T) {
 		if r.H > nine.H+1 {
 			t.Errorf("%q is %.1f DIPs high, one line is %.1f", s, r.H, nine.H)
 		}
+	}
+}
+
+// A hundredth footnote keeps its "100." on one line too.
+func TestFootnoteNumbersStayOnOneLine(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("ref\n\ntext")
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&src, " a[^n%d]", i)
+	}
+	src.WriteString("\n\n")
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&src, "[^n%d]: note %d\n", i, i)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		View(c, src.String(), nil)
+	}, 700, 8000)
+	nine, ok := tt.Find("9.")
+	if !ok || nine.H == 0 {
+		t.Fatalf("no 9. in %q", tt.Texts())
+	}
+	r, ok := tt.Find("100.")
+	if !ok {
+		t.Fatal("no 100.")
+	}
+	if r.H > nine.H+1 {
+		t.Errorf("\"100.\" is %.1f DIPs high, one line is %.1f", r.H, nine.H)
 	}
 }

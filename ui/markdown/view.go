@@ -941,11 +941,11 @@ func (st *viewState) list(c *ui.Context, i int, base spanStyle) ui.Element {
 	}
 	width := th.em(th.ListIndent)
 	if b.Ordered {
-		// The numbers show with tabular figures (marker), each as wide as
-		// a 0, so the widest is the last one's count of 0s: measured as
-		// itself, a narrow 1 in "12." left "10." too wide for the column.
+		// Measured with the tabular figures the numbers show with (marker):
+		// without them, a narrow 1 in "12." left "10." too wide for the
+		// column. With them every digit is as wide, so the last is widest.
 		last := b.Number + max(0, st.countChildren(i)-1)
-		w, _ := c.MeasureText(0, ui.Span{Text: strings.Repeat("0", len(itoa(last))) + string(b.Marker), Font: th.Font, Size: th.FontSize})
+		w, _ := c.MeasureText(0, ui.Span{Text: itoa(last) + string(b.Marker), Font: th.Font, Size: th.FontSize, Features: "tnum"})
 		width = max(width, w+th.em(0.5))
 	}
 	col := ui.Column(c).Role(ui.RoleList)
@@ -1105,6 +1105,12 @@ func (st *viewState) footnotes(c *ui.Context) {
 	th := &st.th
 	ui.Box(c).Height(1).Background(th.Rule).AlignSelf(ui.Stretch).Margin(th.em(1.2), 0, th.em(0.6), 0)
 	base := spanStyle{color: th.Muted, size: th.em(0.875)}
+	// The numbers' column is as wide as the last number needs, so that a
+	// hundredth note does not break its "100." in two.
+	numW := th.em(1.6)
+	if w, _ := c.MeasureText(0, ui.Span{Text: itoa(len(st.notes)) + ".", Font: th.Font, Size: th.em(0.875), Features: "tnum"}); w+th.em(0.4) > numW {
+		numW = w + th.em(0.4)
+	}
 	for i := 1; i < d.Len(); i++ {
 		b := d.Block(i)
 		if b.Kind != parser.FootnoteDefinition {
@@ -1120,7 +1126,7 @@ func (st *viewState) footnotes(c *ui.Context) {
 			st.scrollTo = -1
 		}
 		row.Children(func() {
-			ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(th.em(0.875)).Width(th.em(1.6)).Shrink(0).Unselectable()
+			ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(th.em(0.875)).FontFeatures("tnum").Width(numW).NoWrap().Shrink(0).Unselectable()
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).TextColor(th.Muted).Children(func() { st.blocks(c, i, false, base) })
 		})
 	}
