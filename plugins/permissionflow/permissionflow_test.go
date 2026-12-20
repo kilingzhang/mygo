@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,9 +31,6 @@ func TestPermissions(t *testing.T) {
 	if len(seen) != len(titles) || len(macAnchors) != len(titles) {
 		t.Errorf("All has %d permissions, titles %d, anchors %d", len(seen), len(titles), len(macAnchors))
 	}
-	if got, want := macSettingsURL(ScreenRecording), "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"; got != want {
-		t.Errorf("URL %q, want %q", got, want)
-	}
 	for p, c := range windowsCapabilities {
 		if !seen[p] || !strings.HasPrefix(c.uri, "ms-settings:privacy-") || c.capability == "" {
 			t.Errorf("Windows' %s: %+v", p, c)
@@ -40,6 +38,38 @@ func TestPermissions(t *testing.T) {
 	}
 	if macCanAdd(Microphone) || !macCanAdd(Accessibility) || !macCanAdd(FullDiskAccess) {
 		t.Error("the wrong pages allow adding apps")
+	}
+}
+
+func TestOpenMacSettings(t *testing.T) {
+	const (
+		oldDisk = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+		privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+		disk    = privacy + "?Privacy_AllFiles"
+		screen  = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+	)
+	for _, tc := range []struct {
+		p            Permission
+		major, minor int
+		accept       string // empty if System Settings rejects every URL
+		want         []string
+	}{
+		{FullDiskAccess, 26, 6, oldDisk, []string{oldDisk}},
+		{FullDiskAccess, 27, 2, oldDisk, []string{oldDisk}},
+		{FullDiskAccess, 27, 3, disk, []string{disk}},
+		{FullDiskAccess, 27, 3, privacy, []string{disk, privacy}},
+		{FullDiskAccess, 28, 0, "", []string{disk, privacy}},
+		{ScreenRecording, 27, 3, screen, []string{screen}},
+		{ScreenRecording, 27, 3, "", []string{screen}},
+	} {
+		var got []string
+		err := openMacSettings(tc.p, tc.major, tc.minor, func(url string) bool {
+			got = append(got, url)
+			return url == tc.accept
+		})
+		if !slices.Equal(got, tc.want) || (err != nil) != (tc.accept == "") {
+			t.Errorf("%s on %d.%d accepting %q: tried %q, error %v, want %q", tc.p, tc.major, tc.minor, tc.accept, got, err, tc.want)
+		}
 	}
 }
 

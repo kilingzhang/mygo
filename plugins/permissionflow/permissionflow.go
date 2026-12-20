@@ -272,10 +272,11 @@ func Request(ctx context.Context, p Permission) (Status, error) {
 	return request(ctx, p)
 }
 
-// OpenSettings opens the page of the system's settings where the user
-// gives p: Privacy & Security in System Settings on macOS, Privacy &
-// security in Settings on Windows. It returns errors.ErrUnsupported when
-// the system has no such page.
+// OpenSettings opens the page for p in Privacy & Security on macOS or
+// Privacy & security on Windows. On macOS 27.3 and later, a call for
+// FullDiskAccess opens Privacy & Security, where the user selects Full
+// Disk Access. It returns errors.ErrUnsupported when the system has no
+// such page.
 func OpenSettings(p Permission) error {
 	if !p.valid() {
 		return fmt.Errorf("permissionflow: unknown permission %q", p)

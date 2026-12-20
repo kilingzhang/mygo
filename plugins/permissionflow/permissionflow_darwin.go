@@ -547,16 +547,17 @@ func openSettings(p Permission) error {
 	if err := loadCore(); err != nil {
 		return err
 	}
+	return openMacSettings(p, macMajor, macMinor, openSettingsURL)
+}
+
+func openSettingsURL(url string) bool {
 	ok := false
 	mygo.RunOnMain(func() {
 		withPool(func() {
-			u := class("NSURL").Send(sel("URLWithString:"), nsString(macSettingsURL(p)))
+			u := class("NSURL").Send(sel("URLWithString:"), nsString(url))
 			ws := class("NSWorkspace").Send(sel("sharedWorkspace"))
 			ok = objc.Send[bool](ws, sel("openURL:"), u)
 		})
 	})
-	if !ok {
-		return fmt.Errorf("permissionflow: System Settings didn't open %s", macSettingsURL(p))
-	}
-	return nil
+	return ok
 }

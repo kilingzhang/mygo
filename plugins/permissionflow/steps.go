@@ -57,8 +57,15 @@ const (
 
 func (s guideStep) text(p Permission, app, lang string) string {
 	key := string(s)
-	if s == clickPlus && p == ScreenRecording {
+	switch {
+	case s == clickPlus && p == ScreenRecording:
 		key = "screenPlus"
+	case s == clickPlus && p == FullDiskAccess:
+		// Opening the row doesn't create a new window for the guide
+		// to detect. Keep it and the + button in the same step.
+		key = "diskPlus"
+	case s == clickLater && p == FullDiskAccess:
+		key = "diskLater"
 	}
 	return guideMessages().Format(lang, key, map[string]any{"app": app})
 }

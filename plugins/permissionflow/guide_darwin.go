@@ -427,7 +427,7 @@ func settingsProcess() (pid int32, foreground settingsOwner) {
 // gives the names of the processes hosting a menu or sheet.
 func settingsHelper(name string) settingsOwner {
 	switch name {
-	case "com.apple.settings.PrivacySecurity.extension", "SecurityPrivacyExtension":
+	case privacySettingsID, "SecurityPrivacyExtension":
 		return privacyExtension
 	case "com.apple.appkit.xpc.openAndSavePanelService", "Open and Save Panel Service":
 		return filePanel

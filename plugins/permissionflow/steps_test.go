@@ -139,6 +139,28 @@ func TestPickerSteps(t *testing.T) {
 	}
 }
 
+func TestFullDiskAccessSteps(t *testing.T) {
+	// Privacy & Security and Full Disk Access share the same window.
+	// On 27.3 only clicking + adds a window, wider than its parent.
+	main := settingsWindow{id: 1, bounds: rect{376, 54, 740, 522}, alpha: 1}
+	picker := settingsWindow{id: 2, bounds: rect{316, 136, 880, 448}, alpha: 1}
+	start := settingsViewOf(FullDiskAccess, []settingsWindow{main}, 0)
+	open := settingsViewOf(FullDiskAccess, []settingsWindow{picker, main}, start.id)
+	var g progress
+	g.follow(settingsView{}, start)
+	if g.current != clickPlus {
+		t.Fatalf("on Privacy & Security: %v", g)
+	}
+	g.follow(start, open)
+	if g.current != dragApp || open.sheet != picker.bounds {
+		t.Fatalf("after +: %v, view %v", g, open)
+	}
+	g.follow(open, start)
+	if g != (progress{current: clickPlus}) {
+		t.Errorf("after cancelling the picker: %v", g)
+	}
+}
+
 func TestChooseAppFallback(t *testing.T) {
 	main := settingsWindow{id: 1, bounds: rect{300, 100, 740, 522}, alpha: 1}
 	dialog := settingsWindow{id: 2, bounds: rect{385, 128, 570, 410}, owner: filePanel, alpha: 1}
@@ -163,7 +185,7 @@ func TestChooseAppFallback(t *testing.T) {
 func TestGuideMessages(t *testing.T) {
 	app := "My {Test} App"
 	for _, lang := range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
-		for _, key := range []string{"protection", "plus", "screenPlus", "recent", "override", "review", "authenticate", "drag", "add", "later", "disk", "switch"} {
+		for _, key := range []string{"protection", "plus", "screenPlus", "diskPlus", "recent", "override", "review", "authenticate", "drag", "add", "later", "diskLater", "disk", "switch"} {
 			if _, got, ok := guideMessages().Message(lang, key); !ok || got != lang {
 				t.Errorf("%s: missing %s", lang, key)
 			}
@@ -176,6 +198,12 @@ func TestGuideMessages(t *testing.T) {
 	}
 	if got := clickPlus.text(ScreenRecording, app, "zh-CN"); !strings.Contains(got, "录屏与系统录音") {
 		t.Errorf("wrong list: %s", got)
+	}
+	if got := clickPlus.text(FullDiskAccess, app, "zh-CN"); !strings.Contains(got, "完全磁盘访问权限") || !strings.Contains(got, "「+」") {
+		t.Errorf("missing navigation to Full Disk Access or +: %s", got)
+	}
+	if got := clickLater.text(FullDiskAccess, app, "en"); !strings.Contains(got, "Quit Later") {
+		t.Errorf("wrong Full Disk Access restart button: %s", got)
 	}
 	if got := review.text(Accessibility, app, "zh-Hans"); !strings.Contains(got, "「好」") || !strings.Contains(got, "允许系统与 App 保护覆盖") {
 		t.Errorf("incomplete warnings step: %s", got)

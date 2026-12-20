@@ -99,6 +99,10 @@ of System Settings, or on the left when there isn't room on the right.
   control, the user chooses **Override System Protections**, reviews
   each warning, acknowledges each one with **OK** if they agree, then
   confirms the choice in System Settings.
+- For **Full Disk Access**, [macOS 27.3 removed the direct link](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes#System-Settings).
+  Both `OpenSettings` and `Guide` open **Privacy & Security** and ask
+  Settings to scroll to the row. The user clicks **Full Disk Access**,
+  then **+** below the app list.
 - For **Screen Recording**, the user clicks **+** under **Screen &
   System Audio Recording**. When a file picker opens, the panel shows
   the app's icon. Dragging it into the file list selects the app, even

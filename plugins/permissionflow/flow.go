@@ -1,6 +1,7 @@
 package permissionflow
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -10,8 +11,9 @@ import (
 // The parts of the systems' implementations that are plain computation,
 // here so that every platform tests them.
 
-// macAnchors are the anchors of System Settings' Privacy & Security pages,
-// which open with x-apple.systempreferences:com.apple.preference.security?anchor.
+const privacySettingsID = "com.apple.settings.PrivacySecurity.extension"
+
+// macAnchors are the anchors in Privacy & Security in System Settings.
 var macAnchors = map[Permission]string{
 	Accessibility:   "Privacy_Accessibility",
 	ScreenRecording: "Privacy_ScreenCapture",
@@ -27,8 +29,24 @@ var macAnchors = map[Permission]string{
 	MediaAppleMusic: "Privacy_Media",
 }
 
-func macSettingsURL(p Permission) string {
-	return "x-apple.systempreferences:com.apple.preference.security?" + macAnchors[p]
+func openMacSettings(p Permission, major, minor int, open func(string) bool) error {
+	const scheme = "x-apple.systempreferences:"
+	var url string
+	if p == FullDiskAccess && macOS273OrLater(major, minor) {
+		// Since 27.3 the old deep link no longer opens Full Disk Access.
+		// The Privacy & Security extension can still scroll to its row.
+		// If it rejects the hint, open the pane without it.
+		url = scheme + privacySettingsID
+		if open(url + "?" + macAnchors[p]) {
+			return nil
+		}
+	} else {
+		url = scheme + "com.apple.preference.security?" + macAnchors[p]
+	}
+	if !open(url) {
+		return fmt.Errorf("permissionflow: System Settings didn't open %s", url)
+	}
+	return nil
 }
 
 // macCanAdd reports whether p's page lets the user add apps, by
