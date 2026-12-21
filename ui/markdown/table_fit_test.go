@@ -91,3 +91,48 @@ func TestTableFillWidthKeepsShortCellsOnOneLine(t *testing.T) {
 		t.Errorf("\"✅ pass\" is %.1f DIPs high, one line is %.1f", pass.H, line.H)
 	}
 }
+
+// In a narrow view the wordier column is the wider one, and columns that
+// cannot fit at their least width are left to scroll.
+func TestShareColumns(t *testing.T) {
+	got, ok := shareColumns([]float32{260, 900}, 360, 90)
+	if !ok || math.Abs(float64(sum(got)-360)) > 0.01 {
+		t.Fatalf("shared %v (%v), want 360 in all", got, ok)
+	}
+	if got[1] <= got[0] || got[0] < 90 {
+		t.Errorf("the wordier column is not the wider one: %v", got)
+	}
+	got, ok = shareColumns([]float32{40, 800}, 360, 90)
+	if !ok || got[0] != 40 || got[1] != 320 {
+		t.Errorf("a short column beside a long one became %v", got)
+	}
+	got, ok = shareColumns([]float32{60, 120}, 360, 90)
+	if !ok || got[0] != 120 || got[1] != 240 {
+		t.Errorf("short columns did not fill the view: %v", got)
+	}
+	if _, ok := shareColumns([]float32{200, 200, 200, 200}, 320, 90); ok {
+		t.Error("four columns of 90 or more fitted in 320")
+	}
+}
+
+func TestTableFillsNarrowView(t *testing.T) {
+	const src = "| Tried | Result |\n|---|---|\n" +
+		"| Fit the outline frame by frame | The near and far legs look the same, so they swap and every clip needs hours of fixing |\n"
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := DefaultTheme(c.Theme())
+		th.TableFillWidth = true
+		th.TableMaxColumn = 8
+		View(c, src, &Options{Theme: th})
+	}, 361, 600)
+	tt.SetSize(360, 600)
+	tt.SetSize(361, 600)
+	var right float32
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleTable {
+			right = n.Bounds.W
+		}
+	}
+	if right < 355 || right > 361 {
+		t.Errorf("table is %.1f DIPs wide in a view of 361", right)
+	}
+}

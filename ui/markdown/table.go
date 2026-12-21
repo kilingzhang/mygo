@@ -11,8 +11,42 @@ import (
 // table is being written, so that its columns do not jump as its cells
 // fill.
 type tableState struct {
-	widths []float32
-	seen   bool
+	widths, natural []float32
+	seen            bool
+}
+
+// narrowTable is the view width under which a filling table shares the
+// whole width between its columns, without Theme.TableMaxColumn.
+const narrowTable = 520
+
+// shareColumns divides target between columns whose text takes natural
+// widths on one line. Each column gets at least minCol, or its natural
+// width if that is less, and the rest goes to the columns in proportion to
+// what their text still wants, so that the wordier column of a narrow view
+// is the wider one. It reports false when even the least widths do not fit,
+// which leaves the table to scroll sideways.
+func shareColumns(natural []float32, target, minCol float32) ([]float32, bool) {
+	out := make([]float32, len(natural))
+	var least, total, wanted float32
+	for k, w := range natural {
+		out[k] = min(w, minCol)
+		least += out[k]
+		total += w
+		// No column asks for more than the whole view, so that one long
+		// cell does not squeeze the others to their least.
+		wanted += min(w, target) - out[k]
+	}
+	if len(natural) == 0 || total <= 0 || least > target {
+		return nil, false
+	}
+	for k, w := range natural {
+		if total <= target {
+			out[k] = w * target / total
+		} else if wanted > 0 {
+			out[k] += (target - least) * (min(w, target) - out[k]) / wanted
+		}
+	}
+	return out, true
 }
 
 // fitColumns narrows the widest of columns of widths until they add up to
@@ -76,8 +110,11 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 	maxW := th.em(th.TableMaxColumn)
 	// The widths of the columns, from their cells' text.
 	widths := make([]float32, cols)
+	// The same without the cap, for a narrow view.
+	natural := make([]float32, cols)
 	if b.Open {
 		copy(widths, ts.widths)
+		copy(natural, ts.natural)
 	}
 	for r := i + 1; r < d.Block(i).Next; r = d.Block(r).Next {
 		row := d.Block(r)
@@ -99,13 +136,20 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 				}
 			}
 			widths[k] = max(widths[k], min(p.width, maxW)+2*padX+1)
+			natural[k] = max(natural[k], p.width+2*padX+1)
 			k++
 		}
 	}
 	ts.widths = append(ts.widths[:0], widths...)
+	ts.natural = append(ts.natural[:0], natural...)
 	scroll := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
 	if th.TableFillWidth && cols > 0 {
-		if availW := scroll.LayoutBounds().W; availW >= 520 {
+		availW := scroll.LayoutBounds().W
+		if availW > 0 && availW < narrowTable {
+			if shared, ok := shareColumns(natural, availW-2, th.em(6)+2*padX); ok {
+				widths = shared
+			}
+		} else if availW >= narrowTable {
 			targetW := availW - 2
 			var totalW float32
 			for _, w := range widths {

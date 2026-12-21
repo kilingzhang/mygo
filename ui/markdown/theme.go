@@ -76,8 +76,10 @@ type Theme struct {
 	// and 0.4 down. TableMaxColumn is how wide a column grows before its
 	// cells wrap, in ems: 24. TableRadius is the outer corner radius in
 	// DIPs (0.3em when zero). TableFillWidth stretches tables to fill the
-	// available width on wide containers and gently scales slightly-wide
-	// multi-column tables to avoid unnecessary horizontal scrollbars.
+	// available width and gently scales slightly-wide multi-column tables
+	// to avoid unnecessary horizontal scrollbars. In a view narrower than
+	// 520 DIPs the columns share the width by how much text they hold,
+	// past TableMaxColumn, and the table scrolls only when they cannot.
 	TableBorder, TableHeader, TableStripe Color
 	TableCellPadding                      [2]float32
 	TableMaxColumn                        float32
