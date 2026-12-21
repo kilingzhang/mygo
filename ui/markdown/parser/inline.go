@@ -787,6 +787,9 @@ func (ip *inlineParser) handleDelim(c byte) {
 	if c == '~' && n > 2 {
 		return
 	}
+	if c == '_' && ip.ext&ExtPathNames != 0 && (canOpen || canClose) && inPathName(ip.s, start, ip.pos) {
+		return
+	}
 	if canOpen || canClose {
 		ip.dl = append(ip.dl, delim{c: c, n: n, orig: n, node: node, prev: ip.last, next: -1, canOpen: canOpen, canClose: canClose, at: start})
 		k := int32(len(ip.dl) - 1)

@@ -550,6 +550,7 @@ func (sb *spanBuilder) addChips(text string, src, end int, s spanStyle, link int
 			sb.startTokenPiece(InlineToken{Kind: TokenSkill, Raw: chip.Raw, Dest: chip.Dest})
 		}
 		cs := s
+		cs.opaque = true // the app's own, as it made it
 		cs.color = chip.Color
 		cs.bg = chip.Background
 		cs.borderW = chip.BorderWidth

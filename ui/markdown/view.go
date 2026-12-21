@@ -91,6 +91,23 @@ type Options struct {
 	// its look; its source is untouched, so a document streaming in
 	// parses as it would without.
 	CodeLink func(code string) (dest string, ok bool)
+	// FindLinks and TextLink, when both are set, make links of what text
+	// names without Markdown's syntax, as a chat links the files a reply
+	// mentions. FindLinks finds the places in a paragraph's text that may
+	// be one, each as its readings, byte ranges of the text, the likeliest
+	// first: a path written against other words may end in more than one
+	// place. The text is as it shows, so formatting cuts no word in two,
+	// with U+FFFC in place of code, links, math and the app's own tokens,
+	// which no link takes in or runs up against. It depends on the text
+	// alone. While a reply streams, its last word is not asked about.
+	FindLinks func(text string) [][]TextSpan
+	// TextLink returns where a reading leads, or false to leave it text:
+	// the first of a place's readings it takes is a link, as CodeLink
+	// makes one. Like CodeLink it is asked whenever the view builds, and
+	// paragraphs follow when its answers change, so an answer that takes a
+	// moment, as whether a remote file exists, shows once it has come. With
+	// it, names keep their underscores (parser.ExtPathNames).
+	TextLink func(text string) (dest string, ok bool)
 	// ColorLiterals, when true, renders inline color literals (such as
 	// `#10a37f`, `#fff`, `rgb(16, 163, 127)`, `hsl(165, 82%, 35%)`,
 	// `oklch(0.62 0.14 166)`, Tailwind colors, or `linear-gradient(...)`)
@@ -278,8 +295,10 @@ type viewState struct {
 	// and, for a code block's, its first line.
 	elems  []elemInfo
 	reveal revealState
-	codes  map[int]*codeState
-	tables map[int]*tableState
+	// streaming tells that the source is still being written or revealed.
+	streaming bool
+	codes     map[int]*codeState
+	tables    map[int]*tableState
 	// fmOpen tells that the block of front matter is open.
 	fmOpen bool
 	// scrollTo is a block to scroll into view, -1 for none.
@@ -364,6 +383,9 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 	if ext == 0 {
 		ext = parser.Default
 	}
+	if o.linksText() {
+		ext |= parser.ExtPathNames
+	}
 	documentChanged := st.doc == nil || st.ext != ext
 	if documentChanged {
 		st.doc, st.ext = parser.New(ext), ext
@@ -373,7 +395,8 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 	th := &st.th
 
 	shown, revealing := st.reveal.step(c, src, streaming, o.Reveal)
-	st.doc.SetStreaming(streaming || revealing)
+	st.streaming = streaming || revealing
+	st.doc.SetStreaming(st.streaming)
 	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
 		// Another text, not more of it: blocks where blocks were may
 		// show other text.
@@ -641,7 +664,8 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	st.doc.Inlines(i) // their revision
 	pc := &st.paras[i]
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if pc.ok && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && st.sameResolved(i, &pc.p) {
+	writing := st.streaming && st.o.linksText() && b.End >= len(st.doc.Source()) && !endsInSpace(st.doc.Source())
+	if pc.ok && pc.p.writing == writing && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && st.sameResolved(i, &pc.p) {
 		return &pc.p
 	}
 	pc.start, pc.end, pc.kind, pc.rev, pc.base, pc.ok = b.Start, b.End, b.Kind, b.Revision(), base, true
@@ -663,6 +687,10 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	sb.richTokens = st.o.RichTokens
 	sb.inlineChip = st.o.InlineChip
 	sb.interactiveTokens = st.o.hasInteractiveTokens()
+	sb.findLinks, sb.textLink, sb.writing = nil, nil, writing
+	if st.o.linksText() {
+		sb.findLinks, sb.textLink = st.o.FindLinks, st.o.TextLink
+	}
 	sb.build(&pc.p, base)
 	return &pc.p
 }
@@ -723,6 +751,18 @@ func (st *viewState) sameResolved(i int, p *para) bool {
 			return false
 		}
 	}
+	if st.o.linksText() != p.textLinks {
+		return false
+	}
+	for _, a := range p.asked {
+		dest, ok := st.o.TextLink(a.text)
+		if !ok {
+			dest = ""
+		}
+		if dest != a.dest {
+			return false
+		}
+	}
 	if len(p.refs) == 0 {
 		return true
 	}
@@ -753,7 +793,7 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element 
 	switch {
 	case len(ps) == 0:
 		el = ui.Text(c, "")
-	case ps[0].link == -1 && ps[0].token == nil:
+	case ps[0].link == -1 && ps[0].token == nil && ps[0].textLink == 0:
 		el = ui.RichText(c, ps[0].spans...)
 		ps = ps[1:]
 	default:
@@ -781,6 +821,8 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element 
 // within a paragraph.
 func (st *viewState) piece(c *ui.Context, block int, pc *piece) {
 	switch {
+	case pc.textLink > 0:
+		st.link(c, &parser.Inline{Dest: pc.dest, Auto: true}, pc.color, func() { ui.RichText(c, pc.spans...) })
 	case pc.link == -1 && pc.token != nil:
 		tok := *pc.token
 		el := ui.RichText(c, pc.spans...)

@@ -58,6 +58,9 @@ func (ip *inlineParser) heal(s string) (string, int, bool) {
 		if d.c == '*' && wordInside(s, d.at, d.orig) || d.c == '~' && d.orig == 1 || d.at > math {
 			continue // 2*3, a tilde for "about", as ~200, or TeX
 		}
+		if d.c == '_' && ip.ext&ExtPathNames != 0 && inPathWord(s, d.at) {
+			continue // a name being written, as src/__init
+		}
 		open = append(open, opener{d.at, strings.Repeat(string(d.c), d.n)})
 	}
 	if ip.lastB >= 0 && ip.nodes[ip.br[ip.lastB].node].start < math {

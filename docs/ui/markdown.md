@@ -179,6 +179,36 @@ app.md.LinkMenu = func(m *ui.Menu, url string) {
 }
 ```
 
+`FindLinks` and `TextLink` make links of what text names without
+Markdown's syntax, as a chat links the files a reply mentions.
+`FindLinks` finds the places in a paragraph's text that may be one, each
+as its readings, byte ranges of the text, the likeliest first, and
+`TextLink` answers where a reading leads, or false to leave it text:
+
+```go
+words := regexp.MustCompile(`[\w.-]+/[\w./-]*\w`)
+app.md.FindLinks = func(text string) [][]markdown.TextSpan {
+	var found [][]markdown.TextSpan
+	for _, at := range words.FindAllStringIndex(text, -1) {
+		found = append(found, []markdown.TextSpan{{Start: at[0], End: at[1]}})
+	}
+	return found
+}
+app.md.TextLink = func(path string) (string, bool) {
+	return "file:" + path, app.files[path]
+}
+```
+
+`TextLink` is asked whenever the view builds, as `CodeLink` is, so it
+looks up what the app has at hand, and an answer that comes later, as
+whether a file on another computer exists, shows once it has.
+`FindLinks` must depend on the text alone. It reads the text as it shows,
+so `docs/**draft**/a.md` is one word, with U+FFFC in place of code,
+links, math and images, which no link takes in or runs up against. While
+a reply streams, its last word is not asked about, so a path half written
+links nowhere. With both set, names keep their underscores, as
+`src/__init__.py` (`parser.ExtPathNames`).
+
 `Anchor` opens a document at a heading, given its slug with or without
 the `#`: a docs reader that opens `guide.md#install` from a search hit,
 or that comes back where its user was. The view scrolls to it as the

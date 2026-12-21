@@ -24,6 +24,9 @@ type piece struct {
 	dest  string
 	color Color
 	token *InlineToken
+	// textLink is 1 and up in a link Options.FindLinks found, telling one
+	// from the next, and 0 elsewhere.
+	textLink int
 }
 
 // runMark notes that the text of a paragraph from rune comes from the
@@ -66,6 +69,15 @@ type para struct {
 	colorLiterals     bool
 	richTokens        bool
 	interactiveTokens bool
+	// asked are the readings Options.TextLink was asked about and where
+	// each leads, textLinks that it and FindLinks were set, and writing that
+	// its last word was left out as still being written: it builds anew
+	// when any of them turns out otherwise.
+	asked              []askedLink
+	textLinks, writing bool
+	// opaque are the runes of its code, math and images, in order, which no
+	// link FindLinks finds takes in.
+	opaque [][2]int
 	// width is the width of its text on one line, once measured.
 	width    float32
 	measured bool
@@ -91,6 +103,9 @@ type spanStyle struct {
 	size                float32
 	font                string
 	inLink, pendingLink bool
+	// opaque is text no link found in the text takes in: math and images
+	// shown as text.
+	opaque bool
 }
 
 type spanBuilder struct {
@@ -117,6 +132,15 @@ type spanBuilder struct {
 	// inlineChip finds the app's own chips in the text of a paragraph
 	// (Options.InlineChip).
 	inlineChip func(text string) []InlineChip
+	// findLinks and textLink make links of what the text names
+	// (Options.FindLinks and TextLink), and writing tells that its end is
+	// still being written. links are those found, while the paragraph is
+	// built again with them, and linkRun the one being added, 1 and up.
+	findLinks func(text string) [][]TextSpan
+	textLink  func(text string) (string, bool)
+	writing   bool
+	links     []textLinkRun
+	linkRun   int
 	// resolve makes mentions, references and code links (Options.Resolve
 	// and CodeLink), and resolvers says which of those are set.
 	resolve   func(in parser.Inline) (string, bool)
@@ -150,23 +174,45 @@ func (sb *spanBuilder) colorLink(dest string) Color {
 
 // build makes the paragraph of block i, of base style s.
 func (sb *spanBuilder) build(p *para, base spanStyle) {
-	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil, colorLiterals: sb.colorLiterals, richTokens: sb.richTokens, interactiveTokens: sb.interactiveTokens}
-	sb.p = p
-	sb.in = sb.d.Inlines(sb.block)
-	sb.html = sb.html[:0]
-	sb.style = base
-	sb.cur = nil
-	sb.inlines(0, len(sb.in), base)
+	sb.links, sb.linkRun = sb.links[:0], 0
+	sb.walk(p, base)
+	if sb.findLinks != nil {
+		// The links show in the text as it came out: find them there, and
+		// build it again cut at them.
+		asked := sb.findTextLinks(p, p.asked[:0])
+		if len(sb.links) > 0 {
+			sb.walk(p, base)
+		}
+		p.asked = asked
+	}
 	// A paragraph's pieces keep their own slices: they outlive the build.
 	for i := range p.pieces {
 		p.pieces[i].spans = append([]ui.Span(nil), p.pieces[i].spans...)
 	}
 }
 
+// walk adds the paragraph's inlines to p, emptied first.
+func (sb *spanBuilder) walk(p *para, base spanStyle) {
+	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil, colorLiterals: sb.colorLiterals, richTokens: sb.richTokens, interactiveTokens: sb.interactiveTokens, asked: p.asked[:0], opaque: p.opaque[:0], textLinks: sb.findLinks != nil, writing: sb.writing}
+	sb.p = p
+	sb.in = sb.d.Inlines(sb.block)
+	sb.html = sb.html[:0]
+	sb.style = base
+	sb.cur = nil
+	for i := range sb.links {
+		sb.links[i].color = sb.colorLink(sb.links[i].dest)
+	}
+	sb.inlines(0, len(sb.in), base)
+}
+
 func (sb *spanBuilder) piece(link int) *piece {
-	if sb.cur == nil || sb.cur.link != link {
-		sb.p.pieces = append(sb.p.pieces, piece{link: link})
+	if sb.cur == nil || sb.cur.link != link || sb.cur.textLink != sb.linkRun {
+		sb.p.pieces = append(sb.p.pieces, piece{link: link, textLink: sb.linkRun})
 		sb.cur = &sb.p.pieces[len(sb.p.pieces)-1]
+		if sb.linkRun > 0 {
+			l := &sb.links[sb.linkRun-1]
+			sb.cur.dest, sb.cur.color = l.dest, l.color
+		}
 	}
 	return sb.cur
 }
@@ -177,6 +223,15 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle, l
 	if text == "" {
 		return
 	}
+	if len(sb.links) > 0 && link == -1 {
+		sb.addLinked(text, src, end, exact, s)
+		return
+	}
+	sb.addRun(text, src, end, exact, s, link)
+}
+
+// addRun adds text that lies within one link or outside them all.
+func (sb *spanBuilder) addRun(text string, src, end int, exact bool, s spanStyle, link int) {
 	if sb.fade != nil && exact {
 		// Text revealed at different times fades in on its own: cut it
 		// where its opacity changes.
@@ -346,7 +401,11 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	pc := sb.piece(link)
 	pc.spans = append(pc.spans, sp)
 	sb.p.marks = append(sb.p.marks, runMark{rune: sb.p.runes, src: src, end: end, exact: exact})
-	sb.p.runes += utf8.RuneCountInString(text)
+	n := utf8.RuneCountInString(text)
+	if sb.findLinks != nil && (s.code || s.kbd || s.opaque) {
+		sb.p.opaque = append(sb.p.opaque, [2]int{sb.p.runes, sb.p.runes + n})
+	}
+	sb.p.runes += n
 }
 
 // addText adds the text of inline n, exact when it is its source's
@@ -488,7 +547,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			// Images within text show their description; a paragraph of
 			// images alone shows the images (see imagesOnly).
 			cs := s
-			cs.color = sb.th.Muted
+			cs.color, cs.opaque = sb.th.Muted, true
 			alt := parser.PlainText(in[k+1 : n.Next])
 			if alt == "" {
 				alt = "image"
@@ -504,7 +563,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			}
 			cs := s
 			cs.font = sb.th.CodeFont
-			cs.color = sb.th.Muted
+			cs.color, cs.opaque = sb.th.Muted, true
 			if !cs.italic {
 				cs.size = sb.th.em(sb.th.CodeSize)
 			}

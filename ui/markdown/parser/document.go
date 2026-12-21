@@ -57,6 +57,13 @@ const (
 	// opens with a thematic break and has another further down is no
 	// front matter.
 	ExtFrontmatter
+	// ExtPathNames keeps the underscores of a path's or a file's name, as
+	// src/__init__.py or __tests__/app.js written in text, which CommonMark
+	// reads as emphasis: two runs of them within one name, in a word with
+	// a slash or a backslash, or before an extension, are its own. It is
+	// not in Default, being no part of Markdown; a view that links paths
+	// (markdown's Options.FindLinks) reads with it.
+	ExtPathNames
 
 	// GFM is GitHub Flavored Markdown, as its spec has it.
 	GFM = ExtTables | ExtTaskLists | ExtStrikethrough | ExtAutolinks | ExtTagFilter
