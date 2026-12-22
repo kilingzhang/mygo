@@ -489,8 +489,7 @@ func (st *viewState) note(id uint64, block, line int) {
 func (st *viewState) blocks(c *ui.Context, parent int, tight bool, base spanStyle) {
 	d := st.doc
 	th := &st.th
-	first := true
-	prevHeading := 0
+	var prev *parser.Block
 	for j := parent + 1; j < d.Block(parent).Next; j = d.Block(j).Next {
 		b := d.Block(j)
 		if b.Kind == parser.FootnoteDefinition ||
@@ -504,16 +503,14 @@ func (st *viewState) blocks(c *ui.Context, parent int, tight bool, base spanStyl
 			continue
 		}
 		top := float32(0)
-		if !first {
-			top = th.em(th.BlockSpacing)
-			if tight {
+		if prev != nil {
+			switch {
+			case !tight || prev.Kind == parser.Heading:
+				top = th.em(th.Gap(prev, b))
+			case b.Kind == parser.Heading:
+				top = th.em(max(th.ItemSpacing, th.Headings[b.Level-1].Top))
+			default:
 				top = th.em(th.ItemSpacing)
-			}
-			if prevHeading > 0 {
-				top = th.em(th.Headings[prevHeading-1].Bottom)
-			}
-			if b.Kind == parser.Heading {
-				top = max(top, th.em(th.Headings[b.Level-1].Top))
 			}
 		}
 		el, shown := st.block(c, j, tight, base)
@@ -528,11 +525,7 @@ func (st *viewState) blocks(c *ui.Context, parent int, tight bool, base spanStyl
 			el.ScrollIntoView()
 			st.scrollTo = -1
 		}
-		prevHeading = 0
-		if b.Kind == parser.Heading {
-			prevHeading = b.Level
-		}
-		first = false
+		prev = b
 	}
 }
 
@@ -625,9 +618,16 @@ func (st *viewState) defaultBlock(c *ui.Context, i int, tight bool, base spanSty
 func (st *viewState) alert(c *ui.Context, i int, a parser.Alert, base spanStyle) ui.Element {
 	th := &st.th
 	color := th.Alerts[a-1]
-	q := ui.Column(c).BorderStartWidth(th.QuoteBarWidth).BorderColor(color).PaddingStart(th.em(0.85))
+	q := ui.Column(c)
+	below := th.ItemSpacing * 2
+	if th.AlertFill > 0 {
+		q.AlignSelf(ui.Stretch).Background(color.Alpha(th.AlertFill)).Radius(th.CodeBlockRadius).Padding(th.em(0.7), th.em(0.95))
+		below = th.ItemSpacing
+	} else {
+		q.BorderStartWidth(th.QuoteBarWidth).BorderColor(color).PaddingStart(th.em(0.85))
+	}
 	return q.Children(func() {
-		title := ui.Row(c).AlignItems(ui.Center).Gap(th.em(0.5)).TextColor(color).Margin(0, 0, th.em(th.ItemSpacing*2), 0)
+		title := ui.Row(c).AlignItems(ui.Center).Gap(th.em(0.5)).TextColor(color).Margin(0, 0, th.em(below), 0)
 		title.Children(func() {
 			if icon := alertIcon(a); icon != nil {
 				ui.Icon(c, icon)

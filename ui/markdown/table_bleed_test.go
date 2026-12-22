@@ -62,3 +62,13 @@ func TestTableBleed(t *testing.T) {
 		t.Errorf("a quoted table moved to %+v", got)
 	}
 }
+
+// A column that would wrap at the cap widens into the empty margins instead.
+func TestTableBleedWidensWrappingColumns(t *testing.T) {
+	long := strings.Repeat("abcd ", 40)
+	src := "| key | note |\n|---|---|\n| " + long + " | " + long + " |\n"
+	narrow, wide := tableBounds(t, src, 0), tableBounds(t, src, 180)
+	if wide.H >= narrow.H {
+		t.Errorf("with room beside it the table is %.0f high, without %.0f", wide.H, narrow.H)
+	}
+}

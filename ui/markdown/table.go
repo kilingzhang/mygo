@@ -159,9 +159,22 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 		availW = scroll.LayoutBounds().W
 	}
 	if th.TableBleed > 0 && b.Parent == 0 && availW > 0 {
-		var totalW float32
+		var totalW, wanted float32
 		for _, w := range widths {
 			totalW += w
+		}
+		// With room beside the column, a column that wraps takes some of it,
+		// up to twice the cap, so that rows stay short.
+		for k := range widths {
+			wanted += max(0, min(natural[k], 2*maxW+2*padX+1)-widths[k])
+		}
+		if spare := availW - 2 + 2*th.TableBleed - totalW; spare > 0 && wanted > 0 {
+			share := min(1, spare/wanted)
+			for k := range widths {
+				grow := share * max(0, min(natural[k], 2*maxW+2*padX+1)-widths[k])
+				widths[k] += grow
+				totalW += grow
+			}
 		}
 		if over := totalW - (availW - 2); over > 1 {
 			bleed := min(th.TableBleed, float32(math.Ceil(float64(over/2))))
