@@ -136,3 +136,14 @@ func TestTableFillsNarrowView(t *testing.T) {
 		t.Errorf("table is %.1f DIPs wide in a view of 361", right)
 	}
 }
+
+// A table of many columns that would fit only by crushing its widest one
+// into a sliver scrolls instead.
+func TestTableScrollsRatherThanCrushAColumn(t *testing.T) {
+	if readable([]float32{250, 100, 100}, []float32{120, 100, 100}, 170) {
+		t.Error("a column of 250 narrowed to 120 passed as readable")
+	}
+	if !readable([]float32{400, 100}, []float32{300, 100}, 170) {
+		t.Error("a column of 400 narrowed to 300 was rejected")
+	}
+}

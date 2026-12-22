@@ -90,6 +90,17 @@ func fitColumns(widths []float32, target, minCol float32) ([]float32, bool) {
 	return out, true
 }
 
+// readable reports whether fitted narrows no column of widths below least,
+// under which a wrapped cell reads worse than a table that scrolls.
+func readable(widths, fitted []float32, least float32) bool {
+	for k, w := range fitted {
+		if w < widths[k]-0.5 && w < least {
+			return false
+		}
+	}
+	return true
+}
+
 // table builds a table: rows of cells as wide as their column's widest,
 // up to Theme.TableMaxColumn, which wrap beyond, scrolling sideways when
 // wider than the view.
@@ -200,7 +211,7 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 				}
 			} else if cols >= 2 && totalW > targetW+1 && totalW <= targetW*1.35 {
 				minCol := max(float32(96), 2*padX+48)
-				if fitted, ok := fitColumns(widths, targetW, minCol); ok {
+				if fitted, ok := fitColumns(widths, targetW, minCol); ok && readable(widths, fitted, th.em(12)+2*padX) {
 					widths = fitted
 				}
 			}
