@@ -1306,7 +1306,8 @@ func mixShadows(dst, a, b []shadow, k float32, lab bool) []shadow {
 
 // forgetColors shows the colors of the elements at once: a route change is
 // where an element that comes back shows its own colors, not the color of
-// the element that took its place while it was away.
+// the element that took its place while it was away, and a theme change
+// where every color turns together.
 func (rt *engine) forgetColors() {
 	for _, r := range rt.trans {
 		r.colorSet, r.shadowSet = false, false

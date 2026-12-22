@@ -907,7 +907,7 @@ func (h *windowHost) retryLater() {
 // their places (#1920). Within a frame, runFrame builds none.
 func (h *windowHost) capture() (int, int, []byte) {
 	if h.last == nil || h.rt.held || h.frameAsked && !h.unshown || atlasGenerations(h.last) != h.rt.atlases {
-		h.rt.runFrame()
+		h.rt.settledFrame()
 	}
 	s := h.last
 	if s == nil {
@@ -938,7 +938,7 @@ func (h *windowHost) fit() bool {
 	if h.detached || rt.inFrame || h.last == nil || !h.frameAsked && !rt.held {
 		return false
 	}
-	rt.runFrame()
+	rt.settledFrame()
 	return true
 }
 

@@ -397,6 +397,22 @@ func TestTransitionFadesColors(t *testing.T) {
 	}
 }
 
+// TestThemeChangeDoesNotFade checks that another theme shows whole at once: a
+// box fading its colors would stay white a moment in a window turned dark.
+func TestThemeChangeDoesNotFade(t *testing.T) {
+	theme := LightTheme()
+	tt, _ := clockTester(func(c *context) {
+		c.SetTheme(theme)
+		coreBox(c).Size(50, 50).Background(theme.Surface).Transition(ElementTransition{Colors: true, Ease: Linear})
+	}, 100, 100)
+	theme = DarkTheme()
+	tt.Frame()
+	want := theme.Surface
+	if p := tt.Image().RGBAAt(25, 25); p.R != want.R || p.G != want.G || p.B != want.B {
+		t.Errorf("as the theme changes, the box is %v, want %v", p, want)
+	}
+}
+
 func TestTransitionFadesColorsInOklab(t *testing.T) {
 	bg := RGB(255, 255, 0)
 	tt, now := clockTester(func(c *context) {

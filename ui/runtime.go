@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 	"weak"
 
@@ -499,6 +500,17 @@ type engine struct {
 	// hoverNeeds): whatever asks for a frame built anew (askBuild) clears
 	// it. painting tells that the frame is painting, for Hovered.
 	lookDue, painting bool
+	// guessing tells that a frame built anew is painting, whose Draw
+	// callbacks may find that the view assumed another layout than it got,
+	// and corrected that one did (Context.Invalidate), from any goroutine.
+	// guesses counts the frames built one after another without showing
+	// for it, and moves tells that they never settled (showsGuess).
+	guessing, corrected atomic.Bool
+	guesses             int
+	moves               bool
+	// look is the colors of the theme the last frame had: another one
+	// shows at once, whatever fades its colors (forgetColors).
+	look [3]Color
 	// buildAsked tells that a frame built anew was asked for since the
 	// last one began (askBuild): one only painting for the hover's look
 	// is not asked for then, as that frame shows it.
@@ -931,6 +943,14 @@ func (rt *engine) runFrame() {
 	if rt.stats != nil {
 		rt.stats.passes = rt.pass + 1
 	}
+	if t := rt.c.window; t != nil {
+		if look := [3]Color{t.Background, t.Surface, t.Text}; look != rt.look {
+			// Another theme shows at once: what fades its own colors would
+			// flash the last one's, white boxes in a window turned dark.
+			rt.look = look
+			rt.forgetColors()
+		}
+	}
 	root := rt.c.root
 	rt.journal.start()
 	if checkBuilt != nil {
@@ -1006,14 +1026,16 @@ func (rt *engine) runFrame() {
 	rt.insp.lap(2)
 	rt.syncStack()
 	rt.frameAhead() // what moved in the layout, as a drop target under a scroll
-	rt.host.present(&rt.scene)
-	rt.stackShown()
-	rt.placeWebViews()
-	rt.placeNativeGlass()
-	// The window hit-tests its maximize button in its own DIPs.
-	if r := rt.windowRect(rt.maxButton); r != rt.maxSent {
-		rt.maxSent = r
-		rt.host.setMaximizeButton(r)
+	if rt.showsGuess() {
+		rt.host.present(&rt.scene)
+		rt.stackShown()
+		rt.placeWebViews()
+		rt.placeNativeGlass()
+		// The window hit-tests its maximize button in its own DIPs.
+		if r := rt.windowRect(rt.maxButton); r != rt.maxSent {
+			rt.maxSent = r
+			rt.host.setMaximizeButton(r)
+		}
 	}
 	rt.stats.lap(phasePresent)
 	if perfOn {
@@ -1239,7 +1261,43 @@ func (rt *engine) surfaceFrame() {
 		rt.repaintFrame(w, h, scale)
 		return
 	}
+	rt.settledFrame()
+}
+
+// maxGuesses is how many frames may be built without showing before one
+// that shows (showsGuess): a text's height, the scroll offset that follows
+// from it, and what follows from that.
+const maxGuesses = 3
+
+// showsGuess reports whether the frame just painted goes to the window. One
+// whose drawing asked to build the view again (Context.Invalidate) showed a
+// layout the view had only guessed, as a table before it knows the width it
+// has, or a page scrolled to where its end was: it is built again at once,
+// and the window goes from the frame before to the one the view settles on,
+// as the browser paints after React's layout effects. A view that asks in
+// every frame moves, and shows each of them until one does not ask.
+func (rt *engine) showsGuess() bool {
+	if !rt.corrected.Swap(false) {
+		rt.guesses, rt.moves = 0, false
+		return true
+	}
+	if rt.moves || rt.guesses >= maxGuesses {
+		rt.guesses, rt.moves = 0, true
+		return true
+	}
+	rt.guesses++
+	return false
+}
+
+// settledFrame builds a frame, again while it only guessed (showsGuess).
+func (rt *engine) settledFrame() {
 	rt.runFrame()
+	for range maxGuesses {
+		if rt.guesses == 0 || rt.closed {
+			return
+		}
+		rt.runFrame()
+	}
 }
 
 // holdFrame keeps a frame from drawing while nothing of the window shows,

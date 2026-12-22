@@ -76,7 +76,11 @@ const continuousCorners = runtime.GOOS == "darwin" || runtime.GOOS == "ios"
 
 func (rt *engine) paint(root *node, w, h, scale float32) {
 	rt.painting = true
-	defer func() { rt.painting = false }()
+	rt.guessing.Store(true)
+	defer func() {
+		rt.painting = false
+		rt.guessing.Store(false)
+	}()
 	rt.paints++
 	rt.drawn = rt.drawn[:0]
 	rt.paths.spill.beginPaint()

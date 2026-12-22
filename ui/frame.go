@@ -38,8 +38,17 @@ func (c *Context) build() *context {
 func (c *Context) Valid() bool { return c.build() != nil }
 
 // Invalidate requests a frame from any goroutine.
+//
+// Called while the frame paints, as from a Draw callback that finds the
+// layout just made not to be the one the view assumed (a text that turned
+// out taller, a scroll offset to correct), it has the frame built again
+// before the window shows it, so that the first guess never flashes. A view
+// that asks so frame after frame moves instead, and shows each of them.
 func (c *Context) Invalidate() {
 	if c != nil {
+		if rt := c.runtime(); rt != nil && rt.guessing.Load() {
+			rt.corrected.Store(true)
+		}
 		c.services.Invalidate()
 	}
 }

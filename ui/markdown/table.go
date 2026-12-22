@@ -169,6 +169,16 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 		box = scroll
 		availW = scroll.LayoutBounds().W
 	}
+	if th.TableBleed > 0 || th.TableFillWidth {
+		// The columns share the width the last frame gave the table: where
+		// this one gives another, as a table just appearing, build it again.
+		used := availW
+		box.Draw(func(_ *ui.Painter, r ui.Rect) {
+			if math.Abs(float64(r.W-used)) > 0.5 {
+				c.Invalidate()
+			}
+		})
+	}
 	if th.TableBleed > 0 && b.Parent == 0 && availW > 0 {
 		var totalW, wanted float32
 		for _, w := range widths {

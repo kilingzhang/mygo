@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,27 @@ func tableBounds(t *testing.T, src string, bleed float32) ui.Rect {
 	}
 	t.Fatal("no table")
 	return ui.Rect{}
+}
+
+// TestTableTakesItsWidthAtOnce checks that a table that just appeared asks for
+// the frame that lays it out at the width it has: until something else drew
+// the window, it stayed at the width it assumed.
+func TestTableTakesItsWidthAtOnce(t *testing.T) {
+	src := "text"
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := DefaultTheme(c.Theme())
+		th.TableFillWidth = true
+		ui.Column(c).Width(600).Children(func() { View(c, src, &Options{Theme: th}) })
+	}, 1000, 600)
+	src = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+	tt.Frame()
+	first := slices.Clone(tt.Image().Pix)
+	for range 3 {
+		tt.Frame()
+	}
+	if !slices.Equal(first, tt.Image().Pix) {
+		t.Error("the table changed its layout after it showed")
+	}
 }
 
 func wideTable(cols int) string {

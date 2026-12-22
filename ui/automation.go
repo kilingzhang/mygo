@@ -56,6 +56,6 @@ func (a automated) FramePending() bool {
 // plugin reads and captures what the window shows now.
 func (a automated) Settle() {
 	if h := a.h; !h.detached && !h.rt.inFrame && h.waitsOutOfSight() {
-		h.rt.runFrame()
+		h.rt.settledFrame()
 	}
 }
