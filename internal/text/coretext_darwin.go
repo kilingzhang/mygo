@@ -226,7 +226,9 @@ func loadCoreText() error {
 	text := lib("/System/Library/Frameworks/CoreText.framework/CoreText")
 	cg := lib("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
 	objcLib := lib("/usr/lib/libobjc.A.dylib")
-	if runtime.GOOS != "ios" {
+	if runtime.GOOS == "ios" {
+		lib("/System/Library/Frameworks/UIKit.framework/UIKit") // UIFont
+	} else {
 		lib("/System/Library/Frameworks/AppKit.framework/AppKit") // NSFont
 	}
 	if len(missing) > 0 {
@@ -625,12 +627,16 @@ func (e *coreText) systemFont(size float32, weight int, italic, mono bool) uintp
 	defer runtime.UnlockOSThread()
 	pool := ct.poolPush()
 	defer ct.poolPop(pool)
-	sel := "systemFontOfSize:weight:"
+	class, sel := "NSFont", "systemFontOfSize:weight:"
 	if mono {
 		sel = "monospacedSystemFontOfSize:weight:"
+		if runtime.GOOS == "ios" {
+			// SF Mono has no name to ask Core Text for; UIFont is a CTFont too.
+			class = "UIFont"
+		}
 	}
 	var font uintptr
-	if cls := objc.ID(objc.GetClass("NSFont")); cls != 0 && objc.Send[bool](cls, objc.RegisterName("respondsToSelector:"), objc.RegisterName(sel)) {
+	if cls := objc.ID(objc.GetClass(class)); cls != 0 && objc.Send[bool](cls, objc.RegisterName("respondsToSelector:"), objc.RegisterName(sel)) {
 		if font = uintptr(cls.Send(objc.RegisterName(sel), float64(size), nsWeight(weight))); font != 0 {
 			ct.retain(font)
 		}
