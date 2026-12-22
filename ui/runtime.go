@@ -1923,6 +1923,12 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	if barFlags != 0 {
 		s.contentW, s.contentH = e.contentW, e.contentH
 		s.barInset = e.barInset
+		// A container scrolling only sideways, as a wide table, may reach
+		// below what shows of it: its bar stays at the bottom of what shows,
+		// within the pointer's reach, rather than at its far end.
+		if barFlags == flagScrollX && v.H > 0 {
+			s.barInset[2] += max(0, vis.Y+vis.H-(v.Y+v.H))
+		}
 		source := e
 		if b := e.resolve(e.barsFrom); b != nil {
 			source = b

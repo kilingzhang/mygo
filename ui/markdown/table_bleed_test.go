@@ -1,0 +1,64 @@
+package markdown
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// tableBounds lays src out in a column of 600 DIPs centered in a view of
+// 1000 and returns where its table is, as far as it shows.
+func tableBounds(t *testing.T, src string, bleed float32) ui.Rect {
+	t.Helper()
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := DefaultTheme(c.Theme())
+		th.TableFillWidth = true
+		th.TableBleed = bleed
+		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+			ui.Column(c).Width(600).Children(func() {
+				View(c, src, &Options{Theme: th})
+			})
+		})
+	}, 1000, 600)
+	for range 3 {
+		tt.Frame()
+	}
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleTable {
+			return n.Bounds
+		}
+	}
+	t.Fatal("no table")
+	return ui.Rect{}
+}
+
+func wideTable(cols int) string {
+	cell := "| a cell with quite a few words in it "
+	return strings.Repeat(cell, cols) + "|\n" + strings.Repeat("|---", cols) + "|\n" + strings.Repeat(cell, cols) + "|\n"
+}
+
+func TestTableBleed(t *testing.T) {
+	// A table that fits stays in its column.
+	if got := tableBounds(t, "| a | b |\n|---|---|\n| 1 | 2 |\n", 180); got.X < 199 || got.W > 601 {
+		t.Errorf("a table that fits moved to %+v", got)
+	}
+	// A wide one spreads into both margins, as far as allowed.
+	got := tableBounds(t, wideTable(6), 180)
+	if got.X < 19 || got.X > 21 || got.W < 955 {
+		t.Errorf("a wide table is at %+v, want it from 20 and past 980", got)
+	}
+	// The space the view puts above a block does not undo the spread.
+	if got := tableBounds(t, "# Title\n\ntext\n\n"+wideTable(6), 180); got.X > 21 || got.W < 955 {
+		t.Errorf("a wide table after other blocks is at %+v", got)
+	}
+	// Without the allowance it stays put.
+	if got := tableBounds(t, wideTable(6), 0); got.X < 199 {
+		t.Errorf("a table with no bleed moved to %+v", got)
+	}
+	// A table inside a list or a quote keeps its place.
+	quoted := "> " + strings.ReplaceAll(strings.TrimRight(wideTable(6), "\n"), "\n", "\n> ")
+	if got := tableBounds(t, quoted, 180); got.X < 199 {
+		t.Errorf("a quoted table moved to %+v", got)
+	}
+}

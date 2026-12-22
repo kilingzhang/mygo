@@ -80,11 +80,15 @@ type Theme struct {
 	// to avoid unnecessary horizontal scrollbars. In a view narrower than
 	// 520 DIPs the columns share the width by how much text they hold,
 	// past TableMaxColumn, and the table scrolls only when they cannot.
+	// TableBleed is how far, in DIPs, a top-level table wider than the
+	// view may spread past each of its sides before it scrolls, into room
+	// the app leaves empty there (none by default).
 	TableBorder, TableHeader, TableStripe Color
 	TableCellPadding                      [2]float32
 	TableMaxColumn                        float32
 	TableRadius                           float32
 	TableFillWidth                        bool
+	TableBleed                            float32
 
 	// Mark is the background of text marked with <mark>.
 	Mark Color

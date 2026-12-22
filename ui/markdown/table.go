@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -142,9 +143,33 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 	}
 	ts.widths = append(ts.widths[:0], widths...)
 	ts.natural = append(ts.natural[:0], natural...)
-	scroll := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
+	// A top-level table wider than its column spreads evenly into the room
+	// beside it, as far as it needs and Theme.TableBleed allows. It does so
+	// inside a box as wide as the column, which measures that width and
+	// takes the space the view puts above the block.
+	var box, scroll ui.Element
+	var availW float32
+	if b.Parent == 0 {
+		box = ui.Column(c).AlignSelf(ui.Stretch)
+		availW = box.LayoutBounds().W
+		box.Children(func() { scroll = ui.ScrollHorizontal(c).AlignSelf(ui.Stretch) })
+	} else {
+		scroll = ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
+		box = scroll
+		availW = scroll.LayoutBounds().W
+	}
+	if th.TableBleed > 0 && b.Parent == 0 && availW > 0 {
+		var totalW float32
+		for _, w := range widths {
+			totalW += w
+		}
+		if over := totalW - (availW - 2); over > 1 {
+			bleed := min(th.TableBleed, float32(math.Ceil(float64(over/2))))
+			scroll.Margin(0, -bleed)
+			availW += 2 * bleed
+		}
+	}
 	if th.TableFillWidth && cols > 0 {
-		availW := scroll.LayoutBounds().W
 		if availW > 0 && availW < narrowTable {
 			if shared, ok := shareColumns(natural, availW-2, th.em(6)+2*padX); ok {
 				widths = shared
@@ -172,7 +197,7 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 	if rad <= 0 {
 		rad = th.em(0.3)
 	}
-	return scroll.Children(func() {
+	scroll.Children(func() {
 		grid := ui.Column(c).Border(1, th.TableBorder).Radius(rad).Clip().Shrink(0).Role(ui.RoleTable)
 		grid.Children(func() {
 			n := 0
@@ -224,4 +249,5 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
 			}
 		})
 	})
+	return box
 }
