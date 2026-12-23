@@ -285,7 +285,12 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         .keyboardRightArrow: "ArrowRight", .keyboardUpArrow: "ArrowUp", .keyboardDownArrow: "ArrowDown",
     ]
 
-    private func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+    /// Set while the keys the content left go on up the responders, by way
+    /// of the window's view controller, which has seen them (ScreenController).
+    private(set) var passing = false
+
+    /// keys sends keys to the content, and returns those it left.
+    func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
         var rest = Set<UIPress>()
         for p in presses {
             guard let k = p.key else { rest.insert(p); continue }
@@ -318,12 +323,18 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     override func pressesBegan(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
         let rest = keys(presses, down: true)
-        if !rest.isEmpty { super.pressesBegan(rest, with: e) }
+        guard !rest.isEmpty else { return }
+        passing = true
+        super.pressesBegan(rest, with: e)
+        passing = false
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
         let rest = keys(presses, down: false)
-        if !rest.isEmpty { super.pressesEnded(rest, with: e) }
+        guard !rest.isEmpty else { return }
+        passing = true
+        super.pressesEnded(rest, with: e)
+        passing = false
     }
 
     // The keyboard.

@@ -78,6 +78,27 @@ class ScreenController: UIViewController, UIScrollViewDelegate {
         super.viewDidLayoutSubviews()
         if window.superview === view { window.reportSize() }
     }
+
+    // While no view is the first responder, as native UI's is only to edit
+    // text, UIKit gives a hardware keyboard's keys to the view controller in
+    // front: they are the window's, as shortcuts are.
+
+    private func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        // Not those that come up from the window's views, which have been
+        // there, or from an alert or a sheet over it.
+        guard let s = window as? SurfaceWindow, !s.passing, presentedViewController == nil else { return presses }
+        return s.keys(presses, down: down)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
+        let rest = keys(presses, down: true)
+        if !rest.isEmpty { super.pressesBegan(rest, with: e) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
+        let rest = keys(presses, down: false)
+        if !rest.isEmpty { super.pressesEnded(rest, with: e) }
+    }
 }
 
 /// The view controller of a window, whose view holds the window.
