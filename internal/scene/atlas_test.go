@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestAtlasSwitchSource(t *testing.T) {
+	a, b := NewAtlas(1, 16, 16), NewAtlas(1, 16, 16)
+	a.Put(0, 0, 1, 1, []byte{255}, 1)
+	b.Put(0, 0, 1, 1, []byte{1}, 1)
+	if _, full := b.Changes(a.Generation(), a.Version()); !full {
+		t.Error("switching atlases at the same version needs a full upload")
+	}
+	a.Reset()
+	if _, full := b.Changes(a.Generation(), a.Version()); !full {
+		t.Error("a reset atlas must not take another atlas's generation")
+	}
+}
+
 func TestAtlasZones(t *testing.T) {
 	a := NewAtlas(1, 128, 128)
 	lx, ly, ok := a.Alloc(10, 10)

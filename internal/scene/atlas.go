@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"image"
 	"slices"
+	"sync/atomic"
 )
 
 // MaxAtlasSize is the largest width and height an Atlas grows to.
@@ -44,9 +45,13 @@ type shelf struct{ y, h, x int }
 // behind uploads the whole atlas.
 const atlasLog = 512
 
+// A renderer can draw scenes with different atlases of the same size
+// and version, so generations must be distinct across atlases too.
+var lastAtlasGeneration atomic.Uint64
+
 // NewAtlas returns an empty w×h atlas of bpp bytes per pixel.
 func NewAtlas(bpp, w, h int) *Atlas {
-	return &Atlas{BPP: bpp, W: w, H: h, Pix: make([]byte, w*h*bpp), gen: 1, top: h}
+	return &Atlas{BPP: bpp, W: w, H: h, Pix: make([]byte, w*h*bpp), gen: lastAtlasGeneration.Add(1), top: h}
 }
 
 // Generation changes when the atlas is resized, reset or repacked, which
@@ -232,7 +237,7 @@ func (a *Atlas) Reset() {
 
 // changedAll makes renderers upload the whole atlas.
 func (a *Atlas) changedAll() {
-	a.gen++
+	a.gen = lastAtlasGeneration.Add(1)
 	a.version++
 	a.log = a.log[:0]
 }
