@@ -2502,6 +2502,10 @@ as in Tauri:
   of. The popover's content grows by that region, measured once the popover
   shows (`fitPopoverContent`), so that the content keeps the size asked
   for.
+  A menu bar that hides itself slides a tray icon's window off the top of
+  the screen, where AppKit would place its popover at a side of a screen:
+  the window is back on its screen while AppKit places the popover
+  (`withTrayOnScreen`).
   `Flyout.Tray` anchors one to a tray icon's `Bounds` instead, without a
   parent: the panel at `NSPopUpMenuWindowLevel` or an `NSPopover` shown
   from the status item's button (macOS), a topmost unowned popup
