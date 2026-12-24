@@ -4,6 +4,7 @@ import (
 	"math"
 	"runtime"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/mobile/wire"
 	"github.com/egoist/mygo/internal/platform"
@@ -554,14 +555,8 @@ func keyOf(name string) platform.Key {
 	if k, ok := keys[name]; ok {
 		return k
 	}
-	if len(name) == 1 {
-		c := name[0] | 0x20
-		switch {
-		case c >= 'a' && c <= 'z':
-			return platform.KeyA + platform.Key(c-'a')
-		case name[0] >= '0' && name[0] <= '9':
-			return platform.Key0 + platform.Key(name[0]-'0')
-		}
+	if r, n := utf8.DecodeRuneInString(name); n == len(name) {
+		return platform.KeyForRune(r)
 	}
 	return platform.KeyUnknown
 }

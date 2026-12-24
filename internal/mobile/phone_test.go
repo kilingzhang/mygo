@@ -200,6 +200,42 @@ func TestKeyboardEdits(t *testing.T) {
 	}
 }
 
+// A hardware keyboard's keys are the ones the desktop tells: letters, digits
+// and punctuation by what they type, the others by their names.
+func TestHardwareKeys(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	for _, tc := range []struct {
+		name string
+		want platform.Key
+	}{
+		{"a", platform.KeyA}, {"Z", platform.KeyZ}, {"0", platform.Key0}, {"9", platform.Key9},
+		{"-", platform.KeyMinus}, {"=", platform.KeyEqual}, {",", platform.KeyComma}, {".", platform.KeyPeriod},
+		{"/", platform.KeySlash}, {";", platform.KeySemicolon}, {"'", platform.KeyQuote},
+		{"[", platform.KeyBracketLeft}, {"]", platform.KeyBracketRight}, {"\\", platform.KeyBackslash},
+		{"`", platform.KeyBackquote}, {"Enter", platform.KeyEnter}, {"Space", platform.KeySpace},
+		{"", platform.KeyUnknown}, {"é", platform.KeyUnknown}, {"UIKeyInputF1", platform.KeyUnknown},
+	} {
+		h.onUI(func() {
+			deliver(encodeEvent(func(wr *wire.Writer) {
+				wr.Uvarint(wire.EventKey)
+				wr.Int(w.id)
+				wr.Bool(true)
+				wr.String(tc.name)
+				wr.String("")
+				wr.Int(0)
+				wr.Bool(false)
+			}), true)
+		})
+		wh.mu.Lock()
+		got := wh.events[len(wh.events)-1]
+		wh.mu.Unlock()
+		if got.Kind != platform.KeyPressed || got.Key != tc.want {
+			t.Errorf("%q pressed is key %v, want %v", tc.name, got.Key, tc.want)
+		}
+	}
+}
+
 // A password's document does not show: what the keyboard deletes goes as keys.
 func TestSecureDeletesByKeys(t *testing.T) {
 	b, h := startBackend(t)
