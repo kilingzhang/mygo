@@ -529,7 +529,7 @@ func naturalHeight(e *node, w, cbH float32) float32 {
 	if e.kind == kindBox && e.first == nil && !e.special {
 		return e.padY()
 	}
-	for i := 0; i < e.nmeasure; i++ {
+	for i := range min(e.nmeasure, len(e.measures)) {
 		if m := e.measures[i]; m.availW == w {
 			return m.h
 		}
@@ -537,19 +537,23 @@ func naturalHeight(e *node, w, cbH float32) float32 {
 	if e.row && e.nchild <= 4 && !e.wrap && !e.grid && !e.special && e.align != Baseline {
 		if h, ok := definiteRowHeight(e); ok {
 			h += e.padY()
-			if e.nmeasure < len(e.measures) {
-				e.measures[e.nmeasure] = measure{availW: w, h: h}
-				e.nmeasure++
-			}
+			e.keepMeasure(w, h)
 			return h
 		}
 	}
 	h := contentHeight(e, w-e.padX()) + e.padY()
-	if e.nmeasure < len(e.measures) {
-		e.measures[e.nmeasure] = measure{availW: w, h: h}
-		e.nmeasure++
-	}
+	e.keepMeasure(w, h)
 	return h
+}
+
+// keepMeasure keeps that the element is h high at width w, in place of the
+// oldest measure when there is no room. An element that stays the same keeps
+// its measures from frame to frame, so a window being resized fills them; and
+// with nothing kept, every container measures its content twice, which doubles
+// the work at each level.
+func (e *node) keepMeasure(w, h float32) {
+	e.measures[e.nmeasure%len(e.measures)] = measure{availW: w, h: h}
+	e.nmeasure++
 }
 
 // contentHeight returns the height the content takes in a content box cw

@@ -820,8 +820,8 @@ type measure struct {
 // measured is what the layout measured of an element in a frame, for
 // measuring it again.
 type measured struct {
-	measures [4]measure
-	nmeasure int
+	measures [4]measure // the last ones
+	nmeasure int        // how many were made
 	leaf     [2]float32 // the max-content and min-content widths of text
 	leafOK   bool
 	// intr holds the max-content and min-content widths of the element
