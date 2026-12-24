@@ -102,6 +102,50 @@ func TestWebViewTabFocus(t *testing.T) {
 	}
 }
 
+// TestWebViewFocusBeforeShown focuses a web view that does not show yet,
+// which takes the keyboard once it does, that time alone, and not when
+// another web view was focused since.
+func TestWebViewFocusBeforeShown(t *testing.T) {
+	show := false
+	w, v, s, fv := webViewWindow(t, &show)
+	setShow := func(on bool) {
+		show = on
+		w.Invalidate()
+		onMain(func() {})
+		onMain(func() { s.Frame() })
+	}
+	focused := func() bool {
+		onMain(func() {}) // what the frame posted ran
+		return fv.Focused
+	}
+	v.Focus()
+	setShow(false)
+	if focused() {
+		t.Fatal("a web view that does not show took the keyboard")
+	}
+	setShow(true)
+	if !focused() {
+		t.Error("a web view focused before it showed has no keyboard once it shows")
+	}
+	setShow(false)
+	setShow(true)
+	if focused() {
+		t.Error("the web view took the keyboard again as it came back")
+	}
+
+	setShow(false)
+	v.Focus()
+	other, err := w.NewWebView(WebViewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Focus()
+	setShow(true)
+	if focused() {
+		t.Error("the web view took the keyboard, though another was focused after it")
+	}
+}
+
 // TestWebViewScrollToContainer passes ScrollToContainer to the backend,
 // off unless asked for.
 func TestWebViewScrollToContainer(t *testing.T) {

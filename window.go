@@ -389,6 +389,10 @@ type Window struct {
 	host     *Window
 	webView  *WebView
 	webViews []*Window
+	// focusShown gives the keyboard to the web view of the window that was
+	// focused before it showed, if it shows now. WebView.Focus sets it, so
+	// that apps without web views don't link it. Main thread only.
+	focusShown func()
 	// pg is the window's page, which Page returns unless the window shows
 	// native UI.
 	pg *Page
