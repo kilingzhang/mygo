@@ -3,10 +3,11 @@
 package darwin
 
 import (
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/ebitengine/purego"
-	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -21,16 +22,25 @@ func (h *webViewScrollHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
 }
 
 func TestEmbeddedWebViewScrollReachesSurface(t *testing.T) {
+	const env = "MYGO_TEST_DARWIN_WEBVIEW_SCROLL"
+	if os.Getenv(env) == "" {
+		// In a process of its own, where a plain view stands in for the web
+		// view: other tests register the real class, and WebKit starts on
+		// the main thread alone.
+		cmd := exec.Command(os.Args[0], "-test.run=^TestEmbeddedWebViewScrollReachesSurface$")
+		cmd.Env = append(os.Environ(), env+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	load()
 	withPool(func() {
 		h := &webViewScrollHandler{}
 		view := msgInitRect(send(class("NSView"), "alloc"), sel("initWithFrame:"), NSRect{Size: NSSize{Width: 400, Height: 300}})
 		s := &surface{w: &window{h: h}, view: view}
 		w := &window{host: &window{h: h, surface: s}, opts: &platform.WindowOptions{ScrollToContainer: true}}
-		web := id(objc.GetClass("MyGoWebView"))
-		if web == 0 {
-			classDef("MyGoWebView", "NSView", nil, webViewMethods())
-		}
+		classDef("MyGoWebView", "NSView", nil, webViewMethods())
 		webView := msgInitRect(send(class("MyGoWebView"), "alloc"), sel("initWithFrame:"), NSRect{Size: NSSize{Width: 400, Height: 300}})
 		w.web = webView
 		if theBackend == nil {

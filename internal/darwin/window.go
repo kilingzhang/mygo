@@ -2888,29 +2888,39 @@ func registerWindowClasses() {
 			// Key-value observing of the page title, its sound and
 			// capture, and the window's appearance.
 			method("observeValueForKeyPath:ofObject:change:context:", func(self id, _ objc.SEL, keyPath, object, change id, ctx uintptr) {
-				w := b().windowFor(self)
-				if w == nil {
-					return
-				}
-				switch goString(keyPath) {
-				case "title":
-					w.h.TitleChanged(goString(send(w.web, "title")))
-				case "_isPlayingAudio":
-					w.h.AudibleChanged(w.IsAudible())
-				case "cameraCaptureState":
-					w.captureChanged(platform.CaptureCamera)
-				case "microphoneCaptureState":
-					w.captureChanged(platform.CaptureMicrophone)
-				case "_displayCaptureState":
-					w.captureChanged(platform.CaptureDisplay)
-				case "effectiveAppearance":
-					// AppKit lays the title bar out again after telling us.
-					b().post(w.layoutTrafficLights)
-				default:
-					if k := keptDownloads; k != nil {
-						k.progressed(w, object)
+				key := goString(keyPath)
+				// Keep self and object alive across the async handoff so a
+				// freed delegate or download cannot have its address reused
+				// before the main thread looks it up.
+				retain(self)
+				retain(object)
+				b().runOnMain(func() {
+					defer release(object)
+					defer release(self)
+					w := b().windowFor(self)
+					if w == nil {
+						return
 					}
-				}
+					switch key {
+					case "title":
+						w.h.TitleChanged(goString(send(w.web, "title")))
+					case "_isPlayingAudio":
+						w.h.AudibleChanged(w.IsAudible())
+					case "cameraCaptureState":
+						w.captureChanged(platform.CaptureCamera)
+					case "microphoneCaptureState":
+						w.captureChanged(platform.CaptureMicrophone)
+					case "_displayCaptureState":
+						w.captureChanged(platform.CaptureDisplay)
+					case "effectiveAppearance":
+						// AppKit lays the title bar out again after telling us.
+						b().post(w.layoutTrafficLights)
+					default:
+						if k := keptDownloads; k != nil {
+							k.progressed(w, object)
+						}
+					}
+				})
 			}),
 
 			// WKNavigationDelegate

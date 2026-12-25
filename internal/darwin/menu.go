@@ -1625,14 +1625,18 @@ func registerTrayTarget() {
 		// system's appearance, or the wallpaper under a translucent menu
 		// bar.
 		method("observeValueForKeyPath:ofObject:change:context:", func(self id, _ objc.SEL, keyPath, object, change id, ctx uintptr) {
-			t := theBackend.trays[object]
-			if t == nil {
-				return
-			}
-			if dark := t.Dark(); dark != t.dark {
-				t.dark = dark
-				t.h.AppearanceChanged()
-			}
+			// Keep object alive across the async handoff so a destroyed tray's
+			// button cannot have its address reused before lookup.
+			retain(object)
+			theBackend.runOnMain(func() {
+				defer release(object)
+				if t := theBackend.trays[object]; t != nil {
+					if dark := t.Dark(); dark != t.dark {
+						t.dark = dark
+						t.h.AppearanceChanged()
+					}
+				}
+			})
 		}),
 	})
 }
