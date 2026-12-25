@@ -36,6 +36,7 @@ var (
 
 	msgItemTimeForHostTime func(obj objc.ID, s objc.SEL, host float64) cmTime
 	msgCMTime              func(obj objc.ID, s objc.SEL) cmTime
+	msgCMTimeRange         func(obj objc.ID, s objc.SEL) cmTimeRange
 	msgHasNewBuffer        func(obj objc.ID, s objc.SEL, t cmTime) bool
 	msgCopyBuffer          func(obj objc.ID, s objc.SEL, t cmTime, display uintptr) uintptr
 	msgSeek                func(obj objc.ID, s objc.SEL, t, before, after cmTime)
@@ -102,6 +103,13 @@ const (
 	avWaitingToPlay     = 1 // AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
 	avActionAtEndNone   = 2
 )
+
+// startAhead is how much of a video must be there behind the playhead for it
+// to play while the rest loads.
+const startAhead = 3 * time.Second
+
+// cmTimeRange is a CMTimeRange.
+type cmTimeRange struct{ Start, Duration cmTime }
 
 func (t cmTime) duration() (time.Duration, bool) {
 	if t.Flags&cmTimeValid == 0 || t.Flags&(cmTimeIndefinite|cmTimeInfinite) != 0 || t.Timescale <= 0 {
@@ -188,6 +196,7 @@ func loadAVFoundation() error {
 		}
 		purego.RegisterFunc(&msgItemTimeForHostTime, msgSendStret)
 		purego.RegisterFunc(&msgCMTime, msgSendStret)
+		purego.RegisterFunc(&msgCMTimeRange, msgSendStret)
 		purego.RegisterFunc(&msgHasNewBuffer, msgSend)
 		purego.RegisterFunc(&msgCopyBuffer, msgSend)
 		purego.RegisterFunc(&msgSeek, msgSend)
@@ -373,6 +382,7 @@ func (e *avEngine) watch() {
 		}
 		pool := poolPush()
 		e.mu.Lock()
+		e.startEarly()
 		before, beforeErr := e.state, e.err
 		e.poll()
 		changed := e.state != before || e.err != beforeErr
@@ -402,6 +412,34 @@ func (e *avEngine) watch() {
 		if changed && wake != nil {
 			wake()
 		}
+	}
+}
+
+// startEarly plays what is there, under mu. The player on its own waits
+// until it could play to the end without a stop, which over a line slower
+// than the video is once nearly all of it loaded.
+func (e *avEngine) startEarly() {
+	if e.closed || !e.playing || e.state == media.Ended || e.state == media.Failed ||
+		msgInt(e.item, sel("status")) != avStatusReadyToPlay || msgInt(e.player, sel("timeControlStatus")) != avWaitingToPlay {
+		return
+	}
+	at, ok := msgCMTime(e.item, sel("currentTime")).duration()
+	if !ok {
+		return
+	}
+	end, _ := msgCMTime(e.item, sel("duration")).duration()
+	ranges := send(e.item, "loadedTimeRanges")
+	for i := range uint(send(ranges, "count")) {
+		r := msgCMTimeRange(send(ranges, "objectAtIndex:", i), sel("CMTimeRangeValue"))
+		from, ok := r.Start.duration()
+		length, ok2 := r.Duration.duration()
+		if !ok || !ok2 || at < from || at >= from+length {
+			continue
+		}
+		if ahead := from + length - at; ahead >= startAhead || end > 0 && from+length >= end {
+			msgSetFloat32(e.player, sel("playImmediatelyAtRate:"), e.rate)
+		}
+		return
 	}
 }
 

@@ -11,6 +11,22 @@ private final class PlayerView: UIView {
     var endObserver: NSObjectProtocol?
     var ended = false
 
+    /// How many seconds must be there behind the playhead for the video to play
+    /// while the rest loads. The player on its own waits until it could play to
+    /// the end without a stop, which over a line slower than the video is once
+    /// nearly all of it loaded.
+    static let startAhead = 3.0
+    var rate: Float = 1
+
+    func startEarly() {
+        guard player.timeControlStatus == .waitingToPlayAtSpecifiedRate, let item = player.currentItem, item.status == .readyToPlay else { return }
+        let at = item.currentTime()
+        guard let range = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first(where: { $0.containsTime(at) }) else { return }
+        if range.end.seconds - at.seconds >= Self.startAhead || range.end >= item.duration {
+            player.playImmediately(atRate: rate)
+        }
+    }
+
     func send() {
         let item = player.currentItem
         let dur = item?.duration.seconds ?? 0
@@ -50,7 +66,14 @@ final class VideoPlayerPlugin: NSObject, MyGoPlugin {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
         v.observers = [
-            item.observe(\.status) { [weak v] _, _ in v?.send() },
+            item.observe(\.status) { [weak v] _, _ in
+                DispatchQueue.main.async {
+                    v?.send()
+                    v?.startEarly()
+                }
+            },
+            item.observe(\.loadedTimeRanges) { [weak v] _, _ in DispatchQueue.main.async { v?.startEarly() } },
+            v.player.observe(\.timeControlStatus) { [weak v] _, _ in DispatchQueue.main.async { v?.startEarly() } },
             v.player.observe(\.rate) { [weak v] _, _ in v?.send() },
         ]
         v.timeObserver = v.player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak v] _ in v?.send() }
@@ -85,7 +108,9 @@ final class VideoPlayerPlugin: NSObject, MyGoPlugin {
             let vol = Float(args["volume"] as? Double ?? 1)
             v.player.volume = vol
             v.player.isMuted = vol <= 0
-        case "rate": v.player.rate = Float(args["rate"] as? Double ?? 1)
+        case "rate":
+            v.rate = Float(args["rate"] as? Double ?? 1)
+            v.player.rate = v.rate
         case "dispose":
             v.player.pause()
             if let t = v.timeObserver { v.player.removeTimeObserver(t) }
