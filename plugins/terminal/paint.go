@@ -125,6 +125,7 @@ const asciiPrintable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUV
 
 // paint updates the rows that changed and draws the terminal.
 func (v *view) paint(p *ui.Painter, r ui.Rect) {
+	p.Repaints() // for what the program prints (Terminal.printed)
 	t := v.t
 	v.layout(r, p.Scale())
 	bg := v.theme.Background

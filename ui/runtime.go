@@ -84,6 +84,9 @@ type host interface {
 	active() bool
 	// invalidate asks for a frame from any goroutine.
 	invalidate()
+	// repaint asks for a frame that only paints again (engine.paintAgain),
+	// from any goroutine.
+	repaint()
 	// post runs fn on the main thread soon; it is safe from any goroutine.
 	post(fn func())
 	openURL(url string, done func(error))
@@ -1688,6 +1691,23 @@ func (rt *engine) askLook() {
 		return
 	}
 	rt.lookDue = true
+	rt.host.requestFrame()
+}
+
+// paintAgain asks for a frame painting the last frame's drawings again
+// (Services.Repaint), unless a frame built anew was asked for, which paints
+// them too.
+func (rt *engine) paintAgain() {
+	if rt.closed || rt.buildAsked {
+		return
+	}
+	if rt.inFrame {
+		// It may have painted them already: the next frame does.
+		rt.repainting, rt.repaintFull = true, true
+		return
+	}
+	rt.repaintDue = time.Time{}
+	rt.redraw = true
 	rt.host.requestFrame()
 }
 

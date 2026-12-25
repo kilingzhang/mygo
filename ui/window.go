@@ -177,7 +177,9 @@ type windowHost struct {
 	idleArmed bool
 	// afterT and repaintT are the timers of After and Painter.After.
 	afterT, repaintT *time.Timer
-	detached         bool
+	// repaintAsked tells that a repaint waits for the main thread.
+	repaintAsked atomic.Bool
+	detached     bool
 	// stopFonts stops hearing of the faces that load in browsers
 	// (watchFonts).
 	stopFonts func()
@@ -1212,6 +1214,19 @@ func (h *windowHost) vibrancy() bool {
 func (h *windowHost) active() bool { return h.conn.Active == nil || h.conn.Active() }
 
 func (h *windowHost) invalidate() { h.conn.Invalidate() }
+
+func (h *windowHost) repaint() {
+	if h.conn.Post == nil {
+		h.conn.Invalidate()
+		return
+	}
+	if h.repaintAsked.CompareAndSwap(false, true) {
+		h.conn.Post(func() {
+			h.repaintAsked.Store(false)
+			h.rt.paintAgain()
+		})
+	}
+}
 
 func (h *windowHost) openURL(u string, done func(error)) {
 	if h.conn.OpenURL != nil {

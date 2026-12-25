@@ -226,6 +226,13 @@ func (p *Painter) After(d time.Duration) {
 	p.asks()
 }
 
+// Repaints has Services.Repaint paint the element again, for a drawing that
+// changes when something outside the view does, as a terminal's when its
+// program prints: that frame paints the elements of this one again without
+// building the view, however much else the window shows. Call it in every
+// frame; it asks for none by itself.
+func (p *Painter) Repaints() { p.asks() }
+
 // snap converts a rectangle to device pixels, rounding its edges to whole
 // pixels so that edges stay crisp.
 func (p *Painter) snap(r Rect) scene.Rect {

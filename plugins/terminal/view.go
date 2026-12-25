@@ -137,8 +137,9 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	v := t.v
 	if v.services != c.Services() {
 		v.services = c.Services()
-		draw := v.services.Invalidate
+		draw, repaint := v.services.Invalidate, v.services.Repaint
 		t.draw.Store(&draw)
+		t.repaint.Store(&repaint)
 	}
 	return v
 }

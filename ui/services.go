@@ -26,6 +26,16 @@ func (s Services) Invalidate() {
 		rt.host.invalidate()
 	}
 }
+
+// Repaint asks for a frame that paints again the drawings that called
+// Painter.Repaints, without building the view, unless something else asked
+// for a frame that does. It may run on any goroutine.
+func (s Services) Repaint() {
+	if rt := s.owner.Value(); rt != nil {
+		rt.host.repaint()
+	}
+}
+
 func (s Services) ReadClipboard() string {
 	if rt := s.owner.Value(); rt != nil && !rt.closed {
 		return rt.host.readClipboard()

@@ -580,6 +580,8 @@ type Terminal struct {
 	heldSince time.Time
 
 	draw     atomic.Pointer[func()] // asks for a frame of the view
+	repaint  atomic.Pointer[func()] // asks for the view to paint again alone
+	building atomic.Bool            // printed has a frame of the view due
 	done     chan struct{}
 	doneOnce sync.Once
 	code     atomic.Int64
@@ -862,9 +864,40 @@ func (t *Terminal) write(p []byte) {
 			title = t.term.Title()
 		}
 	}
+	t.rmu.Lock()
+	held := t.held
+	t.rmu.Unlock()
+	searching := t.find.s != nil
 	t.mu.Unlock()
 	t.fire(ev, title)
-	t.redraw()
+	if !held && !searching && time.Since(t.in.lastPush()) > time.Second {
+		t.printed()
+	} else {
+		t.redraw()
+	}
+}
+
+// printedBuild is how long after output the window builds, for what the view
+// tells it as it does: the cursor's place for input methods, the link under
+// the pointer, the text for assistive technology.
+const printedBuild = 500 * time.Millisecond
+
+// printed shows what the program printed. The view paints itself again, which
+// a program printing without end asks for at each of the display's refreshes:
+// building all the window shows that often costs many times as much. Somebody
+// typing has every frame build, since input methods compose at the cursor.
+func (t *Terminal) printed() {
+	f := t.repaint.Load()
+	if f == nil {
+		return // not shown yet: the view's first frame shows it all
+	}
+	(*f)()
+	if t.building.CompareAndSwap(false, true) {
+		time.AfterFunc(printedBuild, func() {
+			t.building.Store(false)
+			t.redraw()
+		})
+	}
 }
 
 // leftModes turns off what a program asks of the terminal for itself, as
@@ -1440,6 +1473,7 @@ type inputQueue struct {
 	cond   *sync.Cond
 	queue  []queued
 	closed bool
+	at     time.Time // of the last push
 }
 
 // queued is input to write, and what to run once it is written.
@@ -1462,10 +1496,18 @@ func (q *inputQueue) pushDone(p []byte, done func()) {
 	q.mu.Lock()
 	q.init()
 	if !q.closed {
+		q.at = time.Now()
 		q.queue = append(q.queue, queued{p, done})
 		q.cond.Signal()
 	}
 	q.mu.Unlock()
+}
+
+// lastPush returns when the program was last sent input.
+func (q *inputQueue) lastPush() time.Time {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.at
 }
 
 func (q *inputQueue) close() {

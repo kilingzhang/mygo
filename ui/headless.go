@@ -102,6 +102,8 @@ type headless struct {
 
 	// invalidated asks for a frame built anew, as a window's Changed.
 	invalidated atomic.Bool
+	// repaints asks for a frame that only paints again (Services.Repaint).
+	repaints atomic.Bool
 	// afterAt and repaintAt are when the timers of After and Painter.After
 	// are due, zero for none; afterFrom is when After's was armed. No
 	// timer runs: the Tester's time may stop or leap.
@@ -208,6 +210,8 @@ func (h *headless) invalidate() {
 	h.invalidated.Store(true)
 	h.requested.Store(true)
 }
+
+func (h *headless) repaint() { h.repaints.Store(true) }
 
 // writeClipboard copies s, unless FailClipboard set an error;
 // writeClipboardThen gives done that error before the next frame too, as
@@ -393,6 +397,9 @@ func (t *Tester) Now() time.Time { return t.now }
 func (t *Tester) Advance(d time.Duration) {
 	end := t.now.Add(max(d, 0))
 	for {
+		if t.h.repaints.Swap(false) && !t.h.invalidated.Load() {
+			t.rt.paintAgain()
+		}
 		at, ok := t.due()
 		if !ok || at.After(end) {
 			break
