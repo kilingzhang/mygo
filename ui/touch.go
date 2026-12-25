@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -415,35 +416,52 @@ func (rt *engine) aimTouch(kind platform.SurfaceEventKind, x, y float32) (float3
 
 // nearestPressable returns how far from x, y the nearest thing that takes
 // presses is, within touchReach: nothing when something under it does, or what
-// scrolls would take the finger.
+// scrolls would take the finger. On what a button holds, as its icon or a
+// background filling it, the finger is on the button, and only goes to a
+// smaller control inside it, as a card's checkbox, never to what is around it.
 func (rt *engine) nearestPressable(x, y float32) (dx, dy float32) {
-	takes := func(px, py float32) bool {
-		for _, id := range rt.hitChain(px, py) {
-			s := rt.states[id]
-			if s == nil || s.flags&flagDisabled != 0 {
-				continue
-			}
-			// Words an inline element holds are its own: those styled
-			// inside a link take the press as the link does.
-			if s.flags&interactive != 0 || !s.inline {
-				return s.flags&interactive != 0
-			}
-		}
-		return false
-	}
-	if takes(x, y) {
+	owner, inside := rt.pressTaker(rt.hitChain(x, y))
+	if owner != 0 && !inside {
 		return 0, 0
 	}
 	for _, r := range [...]float32{touchReach / 2, touchReach} {
 		for i := range 8 {
 			sin, cos := math.Sincos(float64(i) * math.Pi / 4)
 			px, py := r*float32(cos), r*float32(sin)
-			if takes(x+px, y+py) {
+			chain := rt.hitChain(x+px, y+py)
+			taker, _ := rt.pressTaker(chain)
+			if taker != 0 && taker != owner && (owner == 0 || slices.Contains(chain, owner)) {
 				return px, py
 			}
 		}
 	}
 	return 0, 0
+}
+
+// pressTaker returns the element of chain, innermost first, that takes a
+// finger's press, 0 for none, and whether it does for something it holds that
+// takes none itself: a button does, for its icon; what only drags or selects,
+// as a sheet, leaves the finger to look around it.
+func (rt *engine) pressTaker(chain []uint64) (id uint64, inside bool) {
+	for _, id := range chain {
+		s := rt.states[id]
+		if s == nil || s.flags&flagDisabled != 0 {
+			continue
+		}
+		if s.flags&interactive != 0 {
+			if inside && s.flags&flagClickable == 0 {
+				return 0, false
+			}
+			return id, inside
+		}
+		if s.flags&(flagScrollX|flagScrollY) != 0 {
+			return 0, false
+		}
+		// Words an inline element holds are its own: those styled
+		// inside a link take the press as the link does.
+		inside = inside || !s.inline
+	}
+	return 0, false
 }
 
 // cancelTouch ends a finger the system took away: what it held goes back, and

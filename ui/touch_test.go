@@ -753,6 +753,68 @@ func TestTouchReachInlineLink(t *testing.T) {
 	}
 }
 
+// A finger on what a button holds is on the button, however much of it that
+// fills and whatever else takes a finger around it: a sheet to drag, a button
+// next to it. A smaller control inside a card still takes a finger near it.
+func TestTouchReachInsideButton(t *testing.T) {
+	var fill, next, card, check int
+	tt := coreNewTester(func(c *context) {
+		sheet := coreColumn(c).Fill().Padding(40).Gap(20)
+		sheet.Draggable(new(Point), DraggableOptions{})
+		sheet.Children(func() {
+			coreRow(c).Children(func() {
+				b := coreButtonBase(c).Size(36, 36)
+				b.Children(func() {
+					coreBox(c).Fill().Background(RGB(200, 200, 200)).Center().Children(func() { coreText(c, "x") })
+				})
+				if b.Clicked() {
+					fill++
+				}
+				if coreButtonBase(c).Size(36, 36).Clicked() {
+					next++
+				}
+			})
+			b := coreButtonBase(c).Size(200, 60)
+			b.Children(func() {
+				coreRow(c).Fill().Center().Children(func() {
+					if coreButtonBase(c).Size(12, 12).Clicked() {
+						check++
+					}
+				})
+			})
+			if b.Clicked() {
+				card++
+			}
+		})
+	}, 300, 300)
+	tt.Frame()
+	tap := func(x, y float32) {
+		tt.Advance(time.Second)
+		tt.FingerDown(x, y)
+		tt.FingerUp(x, y)
+		tt.Frame()
+	}
+	presses := 0
+	for x := float32(41); x < 76; x += 2 {
+		for y := float32(41); y < 76; y += 2 {
+			tap(x, y)
+			presses++
+		}
+	}
+	if fill != presses || next != 0 {
+		t.Errorf("of %d fingers inside the button, it took %d and the one next to it %d", presses, fill, next)
+	}
+	// The card is at 40, 96 and its checkbox in its middle, at 134, 120.
+	tap(140, 116)
+	if check != 1 || card != 0 {
+		t.Errorf("a finger nearly on the checkbox: checked %d, card %d", check, card)
+	}
+	tap(60, 126)
+	if check != 1 || card != 1 {
+		t.Errorf("a finger on the card, far from the checkbox: checked %d, card %d", check, card)
+	}
+}
+
 type editMenuCall struct {
 	x, y    float64
 	actions []string
