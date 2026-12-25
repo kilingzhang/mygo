@@ -451,7 +451,9 @@ type Renderer struct {
 	// gamut, and layerWide that the layer's drawables hold them; wideErr
 	// is why they cannot.
 	wide, layerWide bool
-	wideErr         error
+	// patches show frames that change little, without the GPU.
+	patches patches
+	wideErr error
 	// layer is the CAMetalLayer in superlayer, the view's.
 	layer, superlayer id
 	w, h              int
@@ -1812,7 +1814,25 @@ func (r *Renderer) render(s *scene.Scene) error {
 		// pixels a DIP, not more a point.
 		scale /= float64(s.Zoom)
 	}
-	changes := r.layerChanges(s, scale)
+	// What changed since the last frame shown, looked for once when the
+	// layer stays as it is.
+	var damage []image.Rectangle
+	var known, compared bool
+	if runtime.GOOS != "ios" && r.sameLayer(s, scale) {
+		r.diff.Wide = r.wide
+		damage, known = r.diff.Diff(s)
+		compared = true
+		if known && len(damage) == 0 {
+			r.redrew = redrewNothing
+			return nil
+		}
+		if r.showPatches(s, damage, known) {
+			return nil
+		}
+	}
+	// The frame that takes the patches away draws what they showed.
+	patched := r.patches.host != 0
+	changes := r.layerChanges(s, scale) || patched
 	if r.pending.cb != 0 {
 		// A frame not paced by the display, as a resize's, draws after
 		// the one waiting for its drawable, which fetches none for it
@@ -1837,7 +1857,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// Others present as soon as the GPU has them, sparing a commit of the
 	// transaction for each.
 	holes := hasHoles(s)
-	sync := changed || holes || r.holes
+	sync := changed || patched || holes || r.holes
 	if runtime.GOOS == "ios" {
 		// The frames draw on Go's thread, apart from UIKit's, which has
 		// no run loop to commit a transaction they would present with.
@@ -1851,14 +1871,20 @@ func (r *Renderer) render(s *scene.Scene) error {
 	}
 	// What changed since the last frame drawn: a frame that changed
 	// nothing draws nothing, and needs no drawable.
-	if changed {
+	if changed || patched {
 		r.forgetFrames()
+		compared = false
 	}
-	r.diff.Wide = r.wide
-	damage, known := r.diff.Diff(s)
-	if known && len(damage) == 0 && !sync {
-		r.redrew = redrewNothing
-		return nil
+	if !compared {
+		r.diff.Wide = r.wide
+		damage, known = r.diff.Diff(s)
+		if known && len(damage) == 0 && !sync {
+			r.redrew = redrewNothing
+			return nil
+		}
+		if !known || !r.fitPatches(s, damage) {
+			r.patches.moved = time.Now()
+		}
 	}
 	if !sync && r.fetched != nil && !r.pre.ready(r.fetched) {
 		// The next drawable is being fetched: the frame is built now and
@@ -1903,7 +1929,11 @@ func (r *Renderer) render(s *scene.Scene) error {
 		r.attachMetrics(cb)
 		send(cb, "commit")
 		send(cb, "waitUntilScheduled")
-		send(drawable, "present")
+		if patched {
+			r.presentOverPatches(drawable)
+		} else {
+			send(drawable, "present")
+		}
 	} else {
 		r.recordPresent(true)
 		r.attachMetrics(cb)
@@ -2001,6 +2031,7 @@ const (
 	redrewWhole redrawn = iota
 	redrewPart
 	redrewNothing
+	redrewPatches
 )
 
 // noPartial draws every frame whole, for measurements that compare.
@@ -2197,7 +2228,7 @@ func (r *Renderer) trim() {
 		r.waitLast()
 		r.releaseTextures()
 		r.ages.Reset()
-		r.diff.Release()
+		// The diff stays, for a frame that changes nothing, or little.
 		tx := class("CATransaction")
 		send(tx, "begin")
 		send(tx, "setDisableActions:", 1)
@@ -2206,6 +2237,19 @@ func (r *Renderer) trim() {
 	})
 	r.pre.start(r.layer)
 	r.trimmed = true
+}
+
+// sceneOpaque reports whether every pixel of s is opaque.
+func sceneOpaque(s *scene.Scene, holes bool) bool {
+	return s.Background.A == 255 && !holes
+}
+
+// sameLayer reports whether s draws into the layer as it is, or was before
+// trim, with nothing on its way to it: what the layer shows stays until a
+// frame draws something else.
+func (r *Renderer) sameLayer(s *scene.Scene, scale float64) bool {
+	return r.pending.cb == 0 && !r.holes && !hasHoles(s) && r.layerWide == r.wide &&
+		s.Width == r.w && s.Height == r.h && scale == r.scale && msgRect(r.superlayer, sel("bounds")) == r.bounds
 }
 
 // renderOffscreen draws s into a texture of its own and returns its
@@ -2257,6 +2301,7 @@ func (r *Renderer) Release() {
 	pool(func() {
 		r.waitLast()
 		r.releaseMetrics()
+		r.dropPatches()
 		if r.layer != 0 {
 			tx := class("CATransaction")
 			send(tx, "begin")
@@ -2296,6 +2341,8 @@ func (r *Renderer) FrameInfo() string {
 		info = fmt.Sprintf("redrew %s, %s", r.part.String(), info)
 	case redrewNothing:
 		info = "unchanged"
+	case redrewPatches:
+		info = r.patches.String()
 	}
 	if n := r.pipes.fallbacks; n > 0 {
 		info += fmt.Sprintf(", %d batches awaiting specialized pipelines", n)

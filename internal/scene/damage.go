@@ -3,6 +3,7 @@ package scene
 import (
 	"image"
 	"math"
+	"slices"
 )
 
 // A Differ finds where the successive scenes of a window differ, so that a
@@ -46,12 +47,16 @@ type Differ struct {
 	// that does more than move it, or a clip reaching into rounded corners
 	// (see opBounds).
 	encloses, encloses2 []bool
-	pushes              []int
-	corners             ClipCorners
-	versions            []uint64
-	mask, color         atlasMark
-	damage              []image.Rectangle
-	clips               []image.Rectangle
+	// inside and inside2 give the clip each op of the last scene and of
+	// the one compared is in, -1 for none; match pairs their ops.
+	inside, inside2 []int32
+	match           []int32
+	pushes          []int
+	corners         ClipCorners
+	versions        []uint64
+	mask, color     atlasMark
+	damage          []image.Rectangle
+	clips           []image.Rectangle
 	// pre and suf are how many ops the scenes Diff compared last share at
 	// their starts and ends, n and m how many each has (see Match).
 	pre, suf, n, m int
@@ -94,7 +99,7 @@ func (d *Differ) Invalidate() { d.valid = false }
 // until the next Diff.
 func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.next = d.opBounds(s, d.next[:0])
-	d.pre, d.suf, d.n, d.m = 0, 0, 0, len(s.Ops)
+	d.pre, d.suf, d.n, d.m, d.match = 0, 0, 0, len(s.Ops), d.match[:0]
 	if !d.valid || s.Width != d.w || s.Height != d.h || s.Clear != d.clear || s.Text != d.text {
 		return nil, false
 	}
@@ -120,16 +125,17 @@ func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.damage = d.damage[:0]
 	if n == m {
 		for k := pre; k < n-suf; k++ {
-			if !same(k, k) {
+			if !d.within(k, k) || !same(k, k) {
 				d.damage = addRect(d.damage, d.bounds[k])
 				d.damage = addRect(d.damage, d.next[k])
 			}
 		}
 	} else {
-		for i := pre; i < n-suf; i++ {
+		d.align(same)
+	}
+	for k := suf; k > 0; k-- {
+		if i, j := n-k, m-k; !d.within(i, j) {
 			d.damage = addRect(d.damage, d.bounds[i])
-		}
-		for j := pre; j < m-suf; j++ {
 			d.damage = addRect(d.damage, d.next[j])
 		}
 	}
@@ -150,6 +156,8 @@ func (d *Differ) Match(j int) (int, bool) {
 		return j - d.m + d.n, true
 	case d.n == d.m && j < d.m:
 		return j, true
+	case d.n != d.m && j-d.pre < len(d.match) && d.match[j-d.pre] >= 0:
+		return int(d.match[j-d.pre]), true
 	}
 	return 0, false
 }
@@ -157,6 +165,24 @@ func (d *Differ) Match(j int) (int, bool) {
 // Bounds returns where each operation of the scene Diff was given last
 // draws, within the clips around it.
 func (d *Differ) Bounds() []image.Rectangle { return d.next }
+
+// BackdropRects returns where the effects of s that read their backdrops
+// draw or read, by the bounds Diff computed last.
+func (d *Differ) BackdropRects(s *Scene) []image.Rectangle {
+	var needs []image.Rectangle
+	for i := range s.Ops {
+		op := &s.Ops[i]
+		if op.Kind != OpEffect || int(op.Start) >= len(s.Effects) || i >= len(d.next) || d.next[i].Empty() {
+			continue
+		}
+		fx := &s.Effects[op.Start]
+		if fx.Effect == nil || !fx.Effect.Backdrop {
+			continue
+		}
+		needs = append(needs, s.BackdropOf(op.Transform.Bounds(op.Rect), fx.Blur, s.Width, s.Height).Area.Union(d.next[i]))
+	}
+	return needs
+}
 
 // AddBackdrops adds to damage, rectangles to redraw in s after Diff, the
 // effects of s that read their backdrops it meets, with those backdrops,
@@ -313,7 +339,13 @@ func (d *Differ) sameGlyphs(ga []Glyph, s *Scene, gb []Glyph, maskRects, colorRe
 	return true
 }
 
-// addRect adds a rectangle to damage, merged with one it touches.
+const maxRects = 8
+
+// addRect adds a rectangle to damage, merged with one it touches. Past
+// maxRects the two whose union takes in the least besides them merge. One
+// rectangle around them all, as this was, drew the whole of a window for
+// nine marks turning in it, each the size of a letter. Adapted from Alma, as align
+// below (Copyright (c) 2025-2026 yetone, MIT License).
 func addRect(damage []image.Rectangle, b image.Rectangle) []image.Rectangle {
 	if b.Empty() {
 		return damage
@@ -325,14 +357,107 @@ func addRect(damage []image.Rectangle, b image.Rectangle) []image.Rectangle {
 		}
 	}
 	damage = append(damage, b)
-	if len(damage) > 8 {
-		u := damage[0]
-		for _, d := range damage[1:] {
-			u = u.Union(d)
-		}
-		damage = append(damage[:0], u)
+	if len(damage) <= maxRects {
+		return damage
 	}
-	return damage
+	all, sum := damage[0], area(damage[0])
+	for _, d := range damage[1:] {
+		all, sum = all.Union(d), sum+area(d)
+	}
+	if 2*sum > area(all) {
+		// Most of what is around them changed, as when a page scrolls.
+		return append(damage[:0], all)
+	}
+	mi, mj, least := 0, 1, math.MaxInt
+	for i, d := range damage {
+		for j := i + 1; j < len(damage); j++ {
+			if waste := area(d.Union(damage[j])) - area(d) - area(damage[j]); waste < least {
+				mi, mj, least = i, j, waste
+			}
+		}
+	}
+	damage[mi] = damage[mi].Union(damage[mj])
+	damage[mj] = damage[len(damage)-1]
+	return damage[:len(damage)-1]
+}
+
+func area(r image.Rectangle) int { return r.Dx() * r.Dy() }
+
+// within reports whether op i of the last scene is in the clip that the
+// one around op j of the scene Diff was given stands for, or both are in
+// none.
+func (d *Differ) within(i, j int) bool {
+	a, b := d.inside[i], d.inside2[j]
+	if a < 0 || b < 0 {
+		return a == b
+	}
+	was, ok := d.Match(int(b))
+	return ok && was == int(a)
+}
+
+// align pairs the ops between those the scenes share at their starts and
+// ends, in order, when there are more in one than in the other, and
+// damages where the ones without a pair draw. One op more in a sidebar
+// would otherwise damage all that is drawn after it, up to where another
+// changed: most of a window.
+//
+// The ops of a pair draw the same within clips that are pairs too, and
+// the pairs are in the same order in both scenes, so that a pixel none of
+// the others touch is drawn alike.
+func (d *Differ) align(same func(i, j int) bool) {
+	n, m := d.n-d.suf, d.m-d.suf
+	d.match = slices.Grow(d.match[:0], m-d.pre)[:m-d.pre]
+	for k := range d.match {
+		d.match[k] = -1
+	}
+	pair := func(i, j int) bool { return d.within(i, j) && same(i, j) }
+	i, j, tries := d.pre, d.pre, alignTries
+	// next moves i and j to the nearest pair after them. What only ends a
+	// clip is like every other end of one, and tells nothing.
+	next := func() bool {
+		for gap := 1; gap <= alignGap; gap++ {
+			for a := 0; a <= gap; a++ {
+				x, y := i+a, j+gap-a
+				if x >= n || y >= m || d.ops[x].Kind == OpPopClip {
+					continue
+				}
+				if tries--; tries < 0 {
+					return false
+				}
+				if pair(x, y) {
+					i, j = x, y
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for i < n && j < m {
+		if !pair(i, j) {
+			x, y := i, j
+			ok := next()
+			if !ok {
+				i, j = n, m
+			}
+			for ; x < i; x++ {
+				d.damage = addRect(d.damage, d.bounds[x])
+			}
+			for ; y < j; y++ {
+				d.damage = addRect(d.damage, d.next[y])
+			}
+			if !ok {
+				return
+			}
+		}
+		d.match[j-d.pre] = int32(i)
+		i, j = i+1, j+1
+	}
+	for ; i < n; i++ {
+		d.damage = addRect(d.damage, d.bounds[i])
+	}
+	for ; j < m; j++ {
+		d.damage = addRect(d.damage, d.next[j])
+	}
 }
 
 // opBounds appends where each operation of s draws, within the clips
@@ -342,6 +467,7 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 	d.clips, d.pushes = d.clips[:0], d.pushes[:0]
 	d.corners.Reset()
 	d.encloses2 = append(d.encloses2[:0], make([]bool, len(s.Ops))...)
+	d.inside2 = d.inside2[:0]
 	reach := func(m Affine) float32 {
 		if m.Set {
 			return d.Reach + 3
@@ -350,6 +476,11 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 	}
 	for i := range s.Ops {
 		op := &s.Ops[i]
+		in := int32(-1)
+		if n := len(d.pushes); n > 0 {
+			in = int32(d.pushes[n-1])
+		}
+		d.inside2 = append(d.inside2, in)
 		var b image.Rectangle
 		corners := false
 		switch op.Kind {
@@ -479,6 +610,7 @@ func (d *Differ) Remember(s *Scene) {
 	}
 	d.bounds, d.next = d.next, d.bounds
 	d.encloses, d.encloses2 = d.encloses2, d.encloses
+	d.inside, d.inside2 = d.inside2, d.inside
 	d.versions = d.versions[:0]
 	for i := range s.Ops {
 		v := uint64(0)
@@ -496,3 +628,11 @@ func (d *Differ) Release() {
 	reach, wide := d.Reach, d.Wide
 	*d = Differ{Reach: reach, Wide: wide}
 }
+
+// Ops that come or go shift the ones after them. alignGap is how many ops
+// may have changed in one place for align to find where the scenes go on
+// alike, and alignTries how many pairs of ops it compares to, in all.
+const (
+	alignGap   = 48
+	alignTries = 8 << 10
+)

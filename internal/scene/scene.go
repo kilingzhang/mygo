@@ -477,6 +477,8 @@ type Image struct {
 	// nil for images that keep their pixels.
 	Restore func() []byte
 	Dropped func()
+	// Decodes is about how many pixels Restore decodes, 0 when unknown.
+	Decodes int
 	// GPU, for an image something draws on the GPU (native.Texture),
 	// gives GPU renderers a texture of their own showing its pixels with
 	// no copy, which they make again as Version changes. A renderer it
