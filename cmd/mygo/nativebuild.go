@@ -187,7 +187,7 @@ func buildCargo(root, src string, lib nativelib.Library, goos, goarch, minMacOS 
 		return "", errMacOSOnly
 	}
 	r := cargoRun{cmd: "build", target: triple, triple: triple, args: lib.Build.Args, ext: nativelib.Ext(goos),
-		targetDir: filepath.Join(root, ".mygo", "native", "cargo")}
+		targetDir: filepath.Join(root, ".mygo", "native", "cargo"), task: t}
 	if zigbuild(goos, goarch) {
 		r.cmd = "zigbuild"
 		if goos == "linux" {
@@ -213,6 +213,7 @@ type cargoRun struct {
 	ext       string // of the library's file: .dylib, .so, .dll
 	targetDir string // CARGO_TARGET_DIR
 	hint      string // what a failure suggests, when the target is installed
+	task      *task  // shows what cargo says as it builds, if not nil
 }
 
 // run builds the cdylib of the crate in src, in the release profile unless
@@ -233,7 +234,7 @@ func (r cargoRun) run(src string) (string, error) {
 	c.Env = append(os.Environ(), "CARGO_TARGET_DIR="+r.targetDir)
 	c.Env = append(c.Env, r.env...)
 	var stdout bytes.Buffer
-	stderr := &progress{t: t}
+	stderr := &progress{t: r.task}
 	c.Stdout, c.Stderr = &stdout, stderr
 	if err := c.Run(); err != nil {
 		msg := tail(stderr.String(), 40)

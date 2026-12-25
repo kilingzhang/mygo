@@ -104,28 +104,28 @@ func TestSupportedOnLazyPackaged(t *testing.T) {
 		called++
 		return false
 	}
-	if !supportedOn("android", []string{"kotlin"}, nil, packaged) {
+	if !supportedOn("android", []string{"kotlin"}, nil, false, packaged) {
 		t.Error("android kotlin module should be supported")
 	}
-	if !supportedOn("ios", []string{"swift"}, []string{"ios"}, packaged) {
+	if !supportedOn("ios", []string{"swift"}, []string{"ios"}, false, packaged) {
 		t.Error("ios swift module should be supported")
 	}
-	if !supportedOn("darwin", []string{"swift"}, []string{"macos"}, packaged) {
+	if !supportedOn("darwin", []string{"swift"}, []string{"macos"}, false, packaged) {
 		t.Error("darwin swift module should be supported")
 	}
-	if !supportedOn("linux", []string{"rust"}, nil, packaged) {
+	if !supportedOn("linux", []string{"rust"}, nil, false, packaged) {
 		t.Error("linux rust module should be supported")
 	}
 	if called != 0 {
 		t.Fatalf("isPackaged called %d times outside linux swift, want 0", called)
 	}
-	if !supportedOn("linux", []string{"swift"}, nil, packaged) {
+	if !supportedOn("linux", []string{"swift"}, nil, false, packaged) {
 		t.Error("unpackaged linux swift module should be supported")
 	}
 	if called != 1 {
 		t.Fatalf("isPackaged called %d times for linux swift, want 1", called)
 	}
-	if supportedOn("linux", []string{"swift"}, nil, func() bool { return true }) {
+	if supportedOn("linux", []string{"swift"}, nil, false, func() bool { return true }) {
 		t.Error("packaged linux swift module should not be supported")
 	}
 }

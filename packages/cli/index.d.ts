@@ -408,6 +408,8 @@ export interface IOSConfig {
 export interface IOSExtension {
   /** The `.appex`, whose identifier starts with the app's and a dot, as `com.example.app.tunnel` or `com.example.app.widget`. */
   path: string;
+  /** The `.appex` built for the simulator, which takes no other (default: `path`). */
+  simulatorPath?: string;
   /** The profile to sign it with for `distribution`: its name, UUID or the path of a `.mobileprovision` (default: the installed profile that best fits its identifier and the distribution, with the app's certificate). */
   provisioningProfile?: string;
 }

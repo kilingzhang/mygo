@@ -24,7 +24,7 @@ func TestSupportedOn(t *testing.T) {
 		{"linux", []string{"swift"}, nil, false, false, true},
 		{"linux", []string{"swift"}, nil, false, true, false},
 	} {
-		if got := supportedOn(c.goos, c.langs, c.swiftOS, c.rustIOS, c.packaged); got != c.want {
+		if got := supportedOn(c.goos, c.langs, c.swiftOS, c.rustIOS, func() bool { return c.packaged }); got != c.want {
 			t.Errorf("supportedOn(%s, %v, %v, rustIOS %v, packaged %v) = %v, want %v", c.goos, c.langs, c.swiftOS, c.rustIOS, c.packaged, got, c.want)
 		}
 	}

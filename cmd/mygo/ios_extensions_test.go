@@ -325,7 +325,7 @@ func TestIOSExtensionsRead(t *testing.T) {
 	c.IOS.Identifier = "com.example.old"
 	c.IOS.Extensions = []IOSExtension{{Path: "build/Legacy.appex"}}
 	ios := c.forIOS()
-	legacy, err := iosExtensions(ios, devConfig(ios))
+	legacy, err := iosExtensions(ios, devConfig(ios), false)
 	if err != nil {
 		t.Fatal(err)
 	}

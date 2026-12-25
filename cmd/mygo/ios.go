@@ -839,11 +839,10 @@ func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
 		tk.set("signing")
 		switch {
 		case signingMode == iosSignAdHoc:
-			// An enclosing Xcode build replaces this ad-hoc signature with a
-			// distribution signature and provisioning profile.
+			// The simulator takes it as it is. An enclosing Xcode build
+			// replaces it with a distribution signature and provisioning
+			// profile.
 			err = signAdHoc(bundle)
-		case simulator:
-			err = signForSimulator(bundle)
 		case prof != nil:
 			err = prof.sign(opts.work, bundle, c, exts)
 		}

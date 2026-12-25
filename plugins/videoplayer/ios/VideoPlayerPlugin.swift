@@ -31,6 +31,21 @@ private final class PlayerView: UIView {
         }
     }
 
+    /// How many seconds must be there behind the playhead for the video to play
+    /// while the rest loads. The player on its own waits until it could play to
+    /// the end without a stop, which over a line slower than the video is once
+    /// nearly all of it loaded.
+    static let startAhead = 3.0
+
+    func startEarly() {
+        guard player.timeControlStatus == .waitingToPlayAtSpecifiedRate, let item = player.currentItem, item.status == .readyToPlay else { return }
+        let at = item.currentTime()
+        guard let range = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first(where: { $0.containsTime(at) }) else { return }
+        if range.end.seconds - at.seconds >= Self.startAhead || range.end >= item.duration {
+            player.playImmediately(atRate: rate)
+        }
+    }
+
     func send() {
         let item = player.currentItem
         let dur = item?.duration.seconds ?? 0
@@ -67,7 +82,14 @@ final class VideoPlayerPlugin: NSObject, MyGoPlugin {
         v.player.isMuted = args["muted"] as? Bool ?? false
         v.player.replaceCurrentItem(with: item)
         v.observers = [
-            item.observe(\.status) { [weak v] _, _ in v?.send() },
+            item.observe(\.status) { [weak v] _, _ in
+                DispatchQueue.main.async {
+                    v?.send()
+                    v?.startEarly()
+                }
+            },
+            item.observe(\.loadedTimeRanges) { [weak v] _, _ in DispatchQueue.main.async { v?.startEarly() } },
+            v.player.observe(\.timeControlStatus) { [weak v] _, _ in DispatchQueue.main.async { v?.startEarly() } },
             v.player.observe(\.rate) { [weak v] _, _ in v?.send() },
         ]
         v.timeObserver = v.player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak v] _ in v?.send() }
