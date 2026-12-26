@@ -264,7 +264,7 @@ func (rt *engine) settleFilms(whole bool) {
 		k := slices.IndexFunc(fs.parts, func(f *filmPart) bool { return f.id == pt.e.id && f.kind == pt.kind })
 		if k < 0 {
 			k = len(fs.parts)
-			fs.parts = append(fs.parts, &filmPart{id: pt.e.id, kind: pt.kind, since: now})
+			fs.parts = append(fs.parts, &filmPart{id: pt.e.id, kind: pt.kind, since: now, drawn: -1})
 		}
 		f := fs.parts[k]
 		if f.drawn >= 0 {

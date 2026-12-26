@@ -112,6 +112,33 @@ func TestAnimationLoopPlaysAsAFilm(t *testing.T) {
 	shows(g.films[0], blue)
 }
 
+// A drawing that begins while another plays is painted until it has a film of
+// its own: the window is never given a film that is not there.
+func TestAnimationLoopBeginsWhileAnotherPlays(t *testing.T) {
+	second := false
+	g, h, frame, until := filmWindow(t, func(c *context) {
+		slidingSquare(c, 20, Hex("#ff0000"))
+		if second {
+			coreBox(c).Absolute().Left(20).Top(80).Size(100, 10).Draw(func(p *Painter, r Rect) {
+				at := p.AnimationLoop(time.Second, 10)
+				p.Fill(Rect{X: r.X + float32(at/(100*time.Millisecond))*10, Y: r.Y, W: 10, H: 10}, Hex("#0000ff"), 0)
+			})
+		}
+	})
+	until("film", func() bool { return len(g.films) == 1 })
+	first := g.films[0]
+	second = true
+	h.rt.c.Invalidate()
+	frame()
+	if len(g.films) != 1 || g.films[0] != first {
+		t.Fatalf("the window plays %v once another drawing begins, not the first film alone", g.films)
+	}
+	until("film of each", func() bool { return len(g.films) == 2 })
+	if g.films[0] == nil || g.films[1] == nil || g.films[0] == g.films[1] {
+		t.Fatalf("two drawings play %v", g.films)
+	}
+}
+
 // What reaches into another moving drawing is not played: a film would hold
 // that one still.
 func TestCrowdedLoopsKeepPainting(t *testing.T) {
