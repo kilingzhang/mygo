@@ -22,6 +22,27 @@ type Reveal struct {
 	// Fade is how long text takes to fade in: 300 ms when zero, none when
 	// negative, nor when the desktop asks for less motion.
 	Fade time.Duration
+
+	code *codeFront
+}
+
+// codeFront is what PaintCodeUpTo sets.
+type codeFront struct {
+	from  int
+	front func(p *ui.Painter) int
+}
+
+// PaintCodeUpTo has the code of the view's code blocks show only up to the
+// byte of the source front returns: the code after it is laid out, unseen,
+// and comes in as frames that only paint show more of it, which costs a
+// small part of building the view for each step. The code calls front each
+// time it paints, which asks for the next frame while there is more to come
+// (Painter.AnimationFrameRate). Code before byte from shows already.
+//
+// It is for an app that paces the text itself, with the Unit AtOnce, and
+// gives the view a little more of the source than shows.
+func (r *Reveal) PaintCodeUpTo(from int, front func(p *ui.Painter) int) {
+	r.code = &codeFront{from, front}
 }
 
 // RevealUnit is what Reveal shows at a time.

@@ -497,6 +497,11 @@ type wideRenderer interface {
 	SetWide(on bool) bool
 }
 
+// filmRenderer is a GPU renderer that shows the films of scenes
+// (scene.Film): Metal's, which has Core Animation play them. PlaysFilms
+// reports whether it can over the frame it drew last.
+type filmRenderer interface{ PlaysFilms() bool }
+
 // A window whose screen shows more than sRGB, as a Mac's Display P3
 // screen, draws the colors of ui.Oklch outside the sRGB gamut once a frame
 // has some, on the GPU, whose drawables then hold float16 components, and
@@ -511,6 +516,13 @@ const wideHold = 2 * time.Second
 // drawn in memory, as large as the window, and the surface gives back what
 // its frames took (platform.IdleSurface). The next frame draws whole.
 const frameIdle = 2 * time.Second
+
+// playsFilms reports whether the window can have the system play what
+// repeats in it (film.go).
+func (h *windowHost) playsFilms() bool {
+	g, ok := h.gpu.(filmRenderer)
+	return ok && !h.detached && g.PlaysFilms()
+}
 
 func (h *windowHost) refreshRate() float32 { return float32(h.conn.Surface.RefreshRate()) }
 

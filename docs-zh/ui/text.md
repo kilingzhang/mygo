@@ -131,6 +131,18 @@ ui.RichText(c,
 ).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
 ```
 
+`TextUpTo` 让文本只显示到其函数返回的那个 rune 之前，其余部分仍占据位置，就像逐字打出的文本。文本每次绘制时都会调用它，因此在其中请求下一帧，就能显示更多内容而无需运行视图：
+
+```go
+ui.Text(c, line).TextUpTo(func(p *ui.Painter) int {
+	n := int(p.Now().Sub(began).Seconds() * 40) // 每秒 40 个 rune
+	if n < utf8.RuneCountInString(line) {
+		p.AnimationFrameRate(60)
+	}
+	return n
+})
+```
+
 span 的 `BaselineShift` 把文本在基线上方抬高这么多 DIP，为负时降低，就像上标和下标，不管字体本身有没有对应字形；行会为它留出空间，span 的下划线和删除线也跟着移动：
 
 ```go

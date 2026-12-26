@@ -453,6 +453,10 @@ type Renderer struct {
 	wide, layerWide bool
 	// patches show frames that change little, without the GPU.
 	patches patches
+	// films are what Core Animation plays over the frame, and opaque tells
+	// that the frame last given is, as they need.
+	films   films
+	opaque  bool
 	wideErr error
 	// layer is the CAMetalLayer in superlayer, the view's.
 	layer, superlayer id
@@ -1818,12 +1822,17 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// layer stays as it is.
 	var damage []image.Rectangle
 	var known, compared bool
+	r.opaque = sceneOpaque(s, hasHoles(s))
+	films := r.filmsChange(s)
 	if runtime.GOOS != "ios" && r.sameLayer(s, scale) {
 		r.diff.Wide = r.wide
 		damage, known = r.diff.Diff(s)
 		compared = true
 		if known && len(damage) == 0 {
 			r.redrew = redrewNothing
+			if films {
+				inTransaction(func() { r.playFilms(s) })
+			}
 			return nil
 		}
 		if r.showPatches(s, damage, known) {
@@ -1851,13 +1860,14 @@ func (r *Renderer) render(s *scene.Scene) error {
 	}
 	changed := r.setLayerWide(r.wide)
 	changed = r.fit(s.Width, s.Height, scale) || changed
-	// A frame changing the layer, or showing web views, which move with
-	// the window's other changes, presents with the Core Animation
-	// transaction, so that they show together, as during a live resize.
+	// A frame changing the layer or those over it, or showing web views,
+	// which move with the window's other changes, presents with the Core
+	// Animation transaction, so that they show together, as during a live
+	// resize.
 	// Others present as soon as the GPU has them, sparing a commit of the
 	// transaction for each.
 	holes := hasHoles(s)
-	sync := changed || patched || holes || r.holes
+	sync := changed || patched || films || holes || r.holes
 	if runtime.GOOS == "ios" {
 		// The frames draw on Go's thread, apart from UIKit's, which has
 		// no run loop to commit a transaction they would present with.
@@ -1929,8 +1939,8 @@ func (r *Renderer) render(s *scene.Scene) error {
 		r.attachMetrics(cb)
 		send(cb, "commit")
 		send(cb, "waitUntilScheduled")
-		if patched {
-			r.presentOverPatches(drawable)
+		if patched || films || r.films.host != 0 {
+			r.presentWithLayers(s, drawable)
 		} else {
 			send(drawable, "present")
 		}
@@ -2302,6 +2312,7 @@ func (r *Renderer) Release() {
 		r.waitLast()
 		r.releaseMetrics()
 		r.dropPatches()
+		inTransaction(func() { r.playFilms(&scene.Scene{}) })
 		if r.layer != 0 {
 			tx := class("CATransaction")
 			send(tx, "begin")

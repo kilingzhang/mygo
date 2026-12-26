@@ -222,6 +222,10 @@ func (d *Document) Line(i, k int) (string, int) {
 	return line, int(s.start)
 }
 
+// LineEnd returns the offset in the source where line k of a code, HTML or
+// math block ends.
+func (d *Document) LineEnd(i, k int) int { return int(d.segs[int(d.blocks[i].segA)+k].end) }
+
 func (w *htmlWriter) inlines(i int) {
 	in := w.d.Inlines(i)
 	w.inline(in, 0, len(in))

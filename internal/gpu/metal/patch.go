@@ -139,7 +139,14 @@ func (r *Renderer) showPatches(s *scene.Scene, damage []image.Rectangle, known b
 		return false
 	}
 	start := threadTime()
-	pool(func() { r.drawPatches(s, damage) })
+	pool(func() {
+		inTransaction(func() {
+			r.drawPatches(s, damage)
+			if r.filmsChange(s) {
+				r.playFilms(s)
+			}
+		})
+	})
 	r.diff.Remember(s)
 	r.redrew = redrewPatches
 	p.n++
@@ -224,23 +231,14 @@ func joinRect(rects []image.Rectangle, d image.Rectangle) []image.Rectangle {
 }
 
 // drawPatches draws the patches of p.next that p.dirty tells of, what
-// damage meets of those shown already and new ones whole, and shows p.next.
+// damage meets of those shown already and new ones whole, and shows p.next,
+// in the transaction around it.
 func (r *Renderer) drawPatches(s *scene.Scene, damage []image.Rectangle) {
 	p := &r.patches
-	tx := class("CATransaction")
-	send(tx, "begin")
-	send(tx, "setDisableActions:", 1)
-	defer send(tx, "commit")
 	if p.host == 0 {
-		p.host = send(send(class("CALayer"), "alloc"), "init")
-		// The patches are placed from the top left, as the frame's pixels:
-		// flipped, unless a layer around the Metal layer is.
-		if byte(send(r.layer, "contentsAreFlipped")) == 0 {
-			send(p.host, "setGeometryFlipped:", 1)
-		}
-		send(r.layer, "addSublayer:", p.host)
+		p.host = r.overlay()
 	}
-	msgSetRect(p.host, sel("setFrame:"), cgRect{0, 0, float64(r.w) / r.scale, float64(r.h) / r.scale})
+	r.coverLayer(p.host)
 	for len(p.layers) < len(p.next) {
 		l := send(send(class("CALayer"), "alloc"), "init")
 		send(l, "setOpaque:", 1)
@@ -267,43 +265,87 @@ func (r *Renderer) drawPatches(s *scene.Scene, damage []image.Rectangle) {
 		l := p.layers[i]
 		if i >= len(p.rects) || p.rects[i] != n {
 			msgSetFloat(l, sel("setContentsScale:"), r.scale)
-			msgSetRect(l, sel("setFrame:"), cgRect{
-				float64(n.Min.X) / r.scale, float64(n.Min.Y) / r.scale,
-				float64(n.Dx()) / r.scale, float64(n.Dy()) / r.scale,
-			})
+			msgSetRect(l, sel("setFrame:"), r.pointsOf(n))
 		}
-		data, _, _ := purego.SyscallN(cg.dataCreate, 0, uintptr(unsafe.Pointer(&pix[0])), uintptr(len(pix)))
-		provider, _, _ := purego.SyscallN(cg.providerCreate, data)
-		const info = 6 | 2<<12 // no alpha, first; 32 bits, little endian: BGRX
-		img, _, _ := purego.SyscallN(cg.imageCreate, uintptr(n.Dx()), uintptr(n.Dy()), 8, 32, uintptr(stride), srgb, info, provider, 0, 0, 0)
+		img := newCGImage(pix, n.Dx(), n.Dy(), stride)
 		send(l, "setContents:", img)
 		purego.SyscallN(cg.imageRelease, img)
-		purego.SyscallN(cg.providerRelease, provider)
-		purego.SyscallN(cfRelease, data)
 	}
 	p.rects = append(p.rects[:0], p.next...)
 }
 
-// presentOverPatches presents drawable, which holds the whole frame, and
-// takes the patches away in the same Core Animation transaction.
-func (r *Renderer) presentOverPatches(drawable id) {
+// overlay returns a new layer over the Metal layer's frame, for layers placed
+// from the top left, as the frame's pixels: flipped, unless a layer around
+// the Metal layer is.
+func (r *Renderer) overlay() id {
+	l := send(send(class("CALayer"), "alloc"), "init")
+	if byte(send(r.layer, "contentsAreFlipped")) == 0 {
+		send(l, "setGeometryFlipped:", 1)
+	}
+	send(r.layer, "addSublayer:", l)
+	return l
+}
+
+// coverLayer has l, an overlay, cover the Metal layer.
+func (r *Renderer) coverLayer(l id) {
+	msgSetRect(l, sel("setFrame:"), cgRect{0, 0, float64(r.w) / r.scale, float64(r.h) / r.scale})
+}
+
+// pointsOf returns the pixels n of the frame in points.
+func (r *Renderer) pointsOf(n image.Rectangle) cgRect {
+	return cgRect{
+		float64(n.Min.X) / r.scale, float64(n.Min.Y) / r.scale,
+		float64(n.Dx()) / r.scale, float64(n.Dy()) / r.scale,
+	}
+}
+
+// newCGImage returns a CGImage of a copy of pix, w×h opaque BGRA pixels in rows
+// of stride bytes, for the caller to release.
+func newCGImage(pix []byte, w, h, stride int) id {
+	return newCGImageOf(pix, w, h, stride, 6) // no alpha, first
+}
+
+// newCGImageAlpha returns a CGImage of a copy of pix, w×h premultiplied BGRA
+// pixels in rows without padding, for the caller to release.
+func newCGImageAlpha(pix []byte, w, h int) id {
+	return newCGImageOf(pix, w, h, 4*w, 2) // premultiplied alpha, first
+}
+
+func newCGImageOf(pix []byte, w, h, stride int, alpha uintptr) id {
+	data, _, _ := purego.SyscallN(cg.dataCreate, 0, uintptr(unsafe.Pointer(&pix[0])), uintptr(len(pix)))
+	provider, _, _ := purego.SyscallN(cg.providerCreate, data)
+	info := alpha | 2<<12 // 32 bits, little endian
+	img, _, _ := purego.SyscallN(cg.imageCreate, uintptr(w), uintptr(h), 8, 32, uintptr(stride), srgb, info, provider, 0, 0, 0)
+	purego.SyscallN(cg.providerRelease, provider)
+	purego.SyscallN(cfRelease, data)
+	return img
+}
+
+// inTransaction runs fn, whose changes to layers show at once, together.
+func inTransaction(fn func()) {
 	tx := class("CATransaction")
 	send(tx, "begin")
 	send(tx, "setDisableActions:", 1)
-	send(drawable, "present")
-	r.dropPatches()
+	fn()
 	send(tx, "commit")
+}
+
+// presentWithLayers presents drawable, which holds the whole frame s, takes the
+// patches away and plays the films of s in the same Core Animation
+// transaction.
+func (r *Renderer) presentWithLayers(s *scene.Scene, drawable id) {
+	inTransaction(func() {
+		send(drawable, "present")
+		r.dropPatches()
+		r.playFilms(s)
+	})
 }
 
 // dropPatches takes the patches away.
 func (r *Renderer) dropPatches() {
 	p := &r.patches
 	if p.host != 0 {
-		tx := class("CATransaction")
-		send(tx, "begin")
-		send(tx, "setDisableActions:", 1)
-		send(p.host, "removeFromSuperlayer")
-		send(tx, "commit")
+		inTransaction(func() { send(p.host, "removeFromSuperlayer") })
 		for i := range p.layers {
 			release(&p.layers[i])
 		}

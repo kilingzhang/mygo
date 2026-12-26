@@ -80,6 +80,12 @@ desktop's Reduce Motion. Text fades by its color and the rest of blocks
 paint only: nothing is laid out again for it. What is still to reveal
 when the message switches to `View` keeps coming in.
 
+An app that paces the text itself, with `AtOnce`, can give the view a
+little more of the source than shows and have code blocks show up to a
+point of it with `Reveal.PaintCodeUpTo(from, front)`: the code after the
+byte `front` returns is laid out, unseen, and frames that only paint show
+more of it.
+
 ### Once a reply has shown
 
 The last bytes of a reply arrive before its last words show: the pace

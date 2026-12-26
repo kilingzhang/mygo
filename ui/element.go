@@ -540,6 +540,8 @@ type node struct {
 	hitFn func(x, y float32, r Rect) bool
 	// objectFn draws the inline objects of a text (DrawObjects).
 	objectFn func(p *Painter, at int, r Rect)
+	// textEnd tells up to which rune a text shows (TextUpTo).
+	textEnd func(p *Painter) int
 	// styleFn sets the colors and opacity the element paints with, as it
 	// is painted: it changes nothing else, so that an element out of view
 	// can skip it.
@@ -635,9 +637,9 @@ type node struct {
 	highlighted     bool
 	focusHighlights bool
 	keepOpen        bool
+	hasRange        bool // accRange holds a value
 	accValue        string
 	accRange        [3]float64
-	hasRange        bool
 	// accFill describes the element to assistive technology further, as
 	// a code editor its text and selection.
 	accFill func(n *platform.AccessNode)
@@ -2383,6 +2385,14 @@ func (e *node) Draw(fn func(p *Painter, r Rect)) *node { e.paintFn = fn; return 
 
 // DrawOver paints on the element with p after its children.
 func (e *node) DrawOver(fn func(p *Painter, r Rect)) *node { e.paintAfterFn = fn; return e }
+
+// TextUpTo has a text show only the runes before the one end returns. The
+// rest takes its room, unseen, as text that types itself in over lines that
+// stand already. The text calls end each time it paints: when end asks for
+// the next frame (Painter.AnimationFrameRate), that frame paints this text
+// alone, without building the view. Selecting, searching and reading the
+// text take all of it.
+func (e *node) TextUpTo(end func(p *Painter) int) *node { e.textEnd = end; return e }
 
 // DrawObjects paints the inline objects of a text (Span.ObjectWidth)
 // with p, after its glyphs: fn gets each one that shows, its rune in

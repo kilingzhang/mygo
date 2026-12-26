@@ -234,6 +234,21 @@ ui.RichText(c,
 ).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
 ```
 
+`TextUpTo` has a text show only the runes before the one its function
+returns, the rest keeping its room, as text that types itself in. The text
+calls it each time it paints, so that asking for the next frame there shows
+more of it without running the view:
+
+```go
+ui.Text(c, line).TextUpTo(func(p *ui.Painter) int {
+	n := int(p.Now().Sub(began).Seconds() * 40) // 40 runes a second
+	if n < utf8.RuneCountInString(line) {
+		p.AnimationFrameRate(60)
+	}
+	return n
+})
+```
+
 A span's `BaselineShift` raises its text that many DIPs above the
 baseline, or lowers it when negative, as superscripts and subscripts are,
 whatever the font has for them; the line makes room for it, and the

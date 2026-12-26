@@ -481,8 +481,8 @@ type engine struct {
 	// animating is set as a frame builds when something moves, for another
 	// frame built anew; repainting as it paints when only drawings move
 	// (Painter.AnimationFrame), for a frame painting its elements again,
-	// and repaintAt to when drawings change next (Painter.After). redraw
-	// tells that the next frame may paint again, as no event came and
+	// and repaintAt to when drawings change next (Painter.After), both in
+	// frameAsks. redraw tells that the next frame may paint again, as no event came and
 	// nothing else asked for one since; painted is the size and scale of
 	// the window, and gen the text system's Generation, as the last frame
 	// was built. The host's repaintTimer asks for a frame at repaintDue,
@@ -492,11 +492,11 @@ type engine struct {
 	// that an event other than a frame's came since the last frame built.
 	// aheadDone tells that the frame asked for the next ahead, or found
 	// it should not (frameAhead).
-	animating  bool
-	aheadDone  bool
-	repainting bool
-	repaintAt  time.Time
-	redraw     bool
+	animating bool
+	aheadDone bool
+	redraw    bool
+	frameAsks
+	films films
 	// lookDue tells that the frame asked for since the last one only
 	// paints the last frame's elements again (repaintFrame), whole, for
 	// the elements whose look follows their hover as they paint (setHover,
@@ -529,15 +529,10 @@ type engine struct {
 	hiddenAsked bool
 	painted     [3]float32
 	gen         uint64
-	// repaintRate is the most frames a second the drawings that move ask
-	// for with Painter.AnimationFrameRate, repaintFull whether one asked
-	// for the display's with Painter.AnimationFrame. paceEvery is how many
-	// of the display's refreshes a frame that only paints again comes
+	// paceEvery is how many of the display's refreshes a frame that only paints again comes
 	// every, 1 for each, and paceRate the frames a second the surface was
 	// told of (pace); pacedAt is when the last frame began, and pacedNext
 	// when the repaint timer asked for the next (framesAtOnce).
-	repaintRate float32
-	repaintFull bool
 	// drawn are the Draw and DrawOver callbacks of the last frame painted
 	// that asked to be painted again (paintPart), and untracked tells that
 	// something else asked, or that painting the parts alone would not do:
@@ -556,6 +551,7 @@ type engine struct {
 	partTransient uint64
 	transient     bool
 	partOps       []scene.Op
+	cutLines      []text.Line // of a text shown in part (textUpTo)
 	partPaints    int
 	noParts       bool
 	paceEvery     int
@@ -1012,6 +1008,7 @@ func (rt *engine) runFrame() {
 	// there, hovers in the frame that shows it: elements pick the look of
 	// their hover as they paint (#1508).
 	rt.rehover(false)
+	rt.films.beginWhole(time.Now())
 	rt.paint(root, w, h, scale)
 	for try := 0; try < 2 && rt.text.Full(); try++ {
 		// The glyph atlas filled up and left some out: make room, keeping
@@ -1019,6 +1016,7 @@ func (rt *engine) runFrame() {
 		rt.makeRoom(try == 1)
 		rt.paint(root, w, h, scale)
 	}
+	rt.settleAsks(true)
 	if checkBuilt != nil {
 		checkBuilt(rt, builtPainted)
 	}
@@ -1353,13 +1351,16 @@ func (rt *engine) repaintFrame(w, h, scale float32) {
 	rt.repaintRate, rt.repaintFull, rt.untracked = 0, false, false
 	root := rt.c.root
 	rt.repose()
-	if whole || !rt.repaintParts() {
+	if whole = whole || !rt.repaintParts(); whole {
+		rt.films.beginWhole(time.Now())
 		rt.paint(root, w, h, scale)
 	}
 	for try := 0; try < 2 && rt.text.Full(); try++ {
 		rt.makeRoom(try == 1)
 		rt.paint(root, w, h, scale)
+		whole = true
 	}
+	rt.settleAsks(whole)
 	if checkBuilt != nil {
 		checkBuilt(rt, builtRepainted)
 	}

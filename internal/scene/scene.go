@@ -379,6 +379,9 @@ type Scene struct {
 	// one later, as one that has not its texture, needs its scene to keep
 	// them (Own).
 	Canvases []*Image
+	// Films are what of the frame plays by itself, over what the operations
+	// draw there, on renderers that can (Film).
+	Films []*Film
 	// Drawn, unless zero, is the part of a canvas's frame its content
 	// takes, from the top left corner, as an effect's layer made larger
 	// than its content: backdrops end at its edge (BackdropOf), as at the
@@ -447,6 +450,8 @@ func (s *Scene) Reset(width, height int, color Color) {
 	s.Words = s.Words[:0]
 	clear(s.Canvases)
 	s.Canvases = s.Canvases[:0]
+	clear(s.Films)
+	s.Films = s.Films[:0]
 }
 
 var lastImageID atomic.Uint64

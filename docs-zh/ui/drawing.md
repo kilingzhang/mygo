@@ -221,6 +221,35 @@ ui.Box(c).Height(4).Draw(func(p *ui.Painter, r ui.Rect) {
 
 在较少帧数下看起来仍足够平滑的绘制，例如转动的唱片、缓慢的波形或电平表，可以用 `p.AnimationFrameRate(fps)` 代替 `p.AnimationFrame()` 来请求帧：窗口会按那个频率重新绘制它，而不是在每次显示器刷新时（ProMotion 显示器上每秒 120 次）；在 macOS 和 iOS 上，这还会让显示器以这个频率刷新，从而省电。频率会向上取整到显示器能均匀显示的频率，即每帧对应整数次刷新：120 Hz 显示器上每秒 60、40 或 30 帧，60 Hz 上 60 或 30 帧。窗口会以其中任何东西请求的最快频率绘制，所以请求 `AnimationFrame` 的绘制，或会做动画的视图，仍以显示器的频率绘制。改用 `p.After(time.Second / 60)` 控制节奏反而会绘制不均：比刷新更晚请求的帧要等下一次刷新。
 
+循环重复的绘制，例如加载指示器或扫过标签的光，用 `p.AnimationLoop(period, fps)` 开销最小：它请求所需的帧，并返回绘制在周期中的位置。在 macOS 上，窗口会提前画好一个周期交给系统播放，此后无论播放多久都不再为它绘制帧；在其他平台上，以及交给系统之前，它每秒重绘 `fps` 次：
+
+```go
+ui.Box(c).Size(60, 10).Draw(func(p *ui.Painter, r ui.Rect) {
+	at := p.AnimationLoop(2*time.Second, 60).Seconds() / 2 // 0 到 1
+	x := r.X + (r.W-10)*float32(at)
+	p.Fill(ui.Rect{X: x, Y: r.Y, W: 10, H: 10}, c.Theme().Accent, 5)
+})
+```
+
+只根据它的返回值绘制，不要读取 `p.Now()`；绘制应在元素内或紧邻其周围，同一个 `Draw` 中不要再请求其他帧。相互重叠的循环，以及一个周期超过 8 MB 的循环，仍逐帧绘制。
+
+扫过较大内容的光，例如扫过正在运行的任务标签，用 `p.AnimationSweep(period, fps, from, to, reach, layers...)`：系统只移动这道光，下面是绘制内容未照亮和照亮时的图像。每一层表示光从中心左侧 `reach` 到右侧 `reach` 的强度。按它的要求绘制：
+
+```go
+light := []float32{0, 0.3, 1, 0.3, 0}
+label.Draw(func(p *ui.Painter, r ui.Rect) {
+	x, layer := p.AnimationSweep(2*time.Second, 60, r.X-40, r.X+r.W+40, 40, light)
+	switch layer {
+	case 0:
+		drawLabel(p, r, dim) // 光下面的内容
+	case 1:
+		drawLabel(p, r, bright) // 被照亮的内容
+	default:
+		drawLabelLitAt(p, r, x) // 由窗口自己绘制
+	}
+})
+```
+
 这类 `Draw` 使用的是视图上次运行时的状态；如果它读取的数据通过其他途径发生变化，需要调用 `Window.Update`，让视图重新构建。
 
 当桌面要求更少的动效（`c.Preferences().ReduceMotion`）时，`Animate` 和 `AnimateWith` 会立刻到达目标。`Loop` 继续，如系统的加载指示器那样：它表明有事情正在进行。你自己计算的动效也应该读取这个偏好。

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 // CodeBlockView is a code block as Options.CodeBlock and Options.Code build
@@ -64,7 +65,11 @@ type codeChunk struct {
 	ok      bool
 }
 
-const chunkLines = 32
+const (
+	chunkLines = 32
+	// objectRunes is how many runes the box of a color takes in the text.
+	objectRunes = 2
+)
 
 func (st *viewState) codeState(i int) *codeState {
 	b := st.doc.Block(i)
@@ -193,10 +198,39 @@ func (b *CodeBlockView) Body(c *ui.Context) ui.Element {
 						}
 					})
 				}
+				if r := st.o.Reveal; r != nil && r.code != nil && ch.n > 0 && st.doc.LineEnd(b.Index, k*chunkLines+ch.n-1) > r.code.from {
+					doc, front := st.doc, r.code.front
+					el.TextUpTo(func(p *ui.Painter) int { return ch.runesBefore(doc, b.Index, k*chunkLines, front(p)) })
+				}
 				st.note(el.ID(), b.Index, k*chunkLines)
 			}
 		})
 	})
+}
+
+// runesBefore returns how many runes of the chunk, whose first line is line
+// first of block i of d, come before byte at of the source.
+func (ch *codeChunk) runesBefore(d *parser.Document, i, first, at int) int {
+	n := 0
+	for l := first; l < first+ch.n; l++ {
+		line, start := d.Line(i, l)
+		if at <= start {
+			break
+		}
+		if end := d.LineEnd(i, l); at <= end {
+			// What of it is left counts from its end: a line may start
+			// with spaces a tab of the source stands for.
+			n += utf8.RuneCountInString(line[:len(line)-(end-at)])
+			break
+		}
+		n += utf8.RuneCountInString(line) + 1 // and the newline
+	}
+	// The boxes of the colors among them, each before its color.
+	boxes := 0
+	for boxes < len(ch.objects) && ch.objects[boxes].rune-boxes*objectRunes < n {
+		boxes++
+	}
+	return n + boxes*objectRunes
 }
 
 type codeLineSwatch struct {
@@ -299,7 +333,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 				ui.Span{Text: "\uFFFC", Size: codeSize, ObjectWidth: 0.5 + w + gap, ObjectHeight: codeSize * 0.74, ObjectDescent: codeSize * 0.14},
 				ui.Span{Text: string(linkIconJoiner)},
 			)
-			runePos += 2
+			runePos += objectRunes
 		}
 		first := k * chunkLines
 		last := min(first+chunkLines, n)

@@ -404,6 +404,7 @@ var elementChains = map[string]bool{
 	"TextRanges":           true,
 	"TextShadow":           true,
 	"TextStroke":           true,
+	"TextUpTo":             true,
 	"Tooltip":              true,
 	"Top":                  true,
 	"TopPercent":           true,

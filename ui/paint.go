@@ -193,7 +193,7 @@ func (p *Painter) Accelerated() bool {
 // Call it in every frame while the drawing moves; an element out of view
 // is not painted, so it asks for none.
 func (p *Painter) AnimationFrame() {
-	p.rt.repainting, p.rt.repaintFull = true, true
+	p.rt.repainting, p.rt.repaintFull, p.rt.mixed = true, true, true
 	p.asks()
 }
 
@@ -208,7 +208,7 @@ func (p *Painter) AnimationFrame() {
 // fastest anything in it asks for: at the display's while another drawing
 // asks for AnimationFrame or the view animates.
 func (p *Painter) AnimationFrameRate(fps float32) {
-	p.rt.repainting = true
+	p.rt.repainting, p.rt.mixed = true, true
 	p.rt.repaintRate = max(p.rt.repaintRate, fps)
 	p.asks()
 }
@@ -223,6 +223,7 @@ func (p *Painter) After(d time.Duration) {
 	if p.rt.repaintAt.IsZero() || at.Before(p.rt.repaintAt) {
 		p.rt.repaintAt = at
 	}
+	p.rt.mixed = true
 	p.asks()
 }
 
@@ -231,7 +232,10 @@ func (p *Painter) After(d time.Duration) {
 // program prints: that frame paints the elements of this one again without
 // building the view, however much else the window shows. Call it in every
 // frame; it asks for none by itself.
-func (p *Painter) Repaints() { p.asks() }
+func (p *Painter) Repaints() {
+	p.rt.mixed = true
+	p.asks()
+}
 
 // snap converts a rectangle to device pixels, rounding its edges to whole
 // pixels so that edges stay crisp.
@@ -469,41 +473,15 @@ func (p *Painter) element(e *node) {
 			}
 		}
 		if e.paintFn != nil {
-			p.draw(e, box, false)
+			p.draw(e, box, partUnder)
 		}
 		switch e.kind {
 		case kindText:
-			cw := e.w - e.padX()
-			if e.maxLines > 0 && !e.noWrap && cw <= 0 {
-				break
+			if e.textEnd != nil {
+				p.draw(e, box, partText)
+			} else {
+				p.text(e, e.tl)
 			}
-			ts := e.resolvedText()
-			ox, oy := e.x+e.contentX(), e.y+e.contentY()
-			var sp spanPaint
-			p.inline = e
-			overflows := e.tl != nil && e.tl.Width > cw+1e-3
-			if !overflows && e.contentSet && e.st != nil && e.st.crec != nil {
-				r := e.st.crec
-				overflows = r.oldTL != nil && r.oldTL.Width > cw+1e-3 || r.tl != nil && r.tl.Width > cw+1e-3
-			}
-			clipX := e.maxLines > 0 && !e.noWrap && overflows
-			var savedClip Rect
-			if clipX {
-				const far = 1e6
-				savedClip = p.clip
-				p.pushClip(Rect{ox, -far, cw, 2 * far}, [4]float32{})
-			}
-			if spans := e.paintSpans(&sp); !e.contentSet || !p.contentText(e, ox, oy, ts, spans) {
-				p.textLayout(e.tl, ox, oy, ts.color, ts, spans)
-				if e.objectFn != nil {
-					paintObjects(p, e.tl, ox, oy, e.objectFn)
-				}
-			}
-			if clipX {
-				p.popClip()
-				p.clip = savedClip
-			}
-			p.inline = nil
 		case kindImage:
 			if !e.contentSet || !p.contentImage(e) {
 				p.image(e)
@@ -592,7 +570,7 @@ func (p *Painter) element(e *node) {
 		p.border(e, box)
 	}
 	if own && e.paintAfterFn != nil {
-		p.draw(e, box, true)
+		p.draw(e, box, partOver)
 	}
 	if e.flags&flagDebug != 0 && (e.parent == nil || e.parent.flags&flagDebug == 0) {
 		p.debug(e)
@@ -1039,6 +1017,87 @@ func (p *Painter) popClip() {
 	p.add(scene.Op{Kind: scene.OpPopClip})
 }
 
+// text paints the text of e, laid out as l: its layout, or what shows of it
+// (textUpTo).
+func (p *Painter) text(e *node, l *text.Layout) {
+	cw := e.w - e.padX()
+	if e.maxLines > 0 && !e.noWrap && cw <= 0 {
+		return
+	}
+	ts := e.resolvedText()
+	ox, oy := e.x+e.contentX(), e.y+e.contentY()
+	var sp spanPaint
+	p.inline = e
+	overflows := e.tl != nil && e.tl.Width > cw+1e-3
+	if !overflows && e.contentSet && e.st != nil && e.st.crec != nil {
+		r := e.st.crec
+		overflows = r.oldTL != nil && r.oldTL.Width > cw+1e-3 || r.tl != nil && r.tl.Width > cw+1e-3
+	}
+	clipX := e.maxLines > 0 && !e.noWrap && overflows
+	var savedClip Rect
+	if clipX {
+		const far = 1e6
+		savedClip = p.clip
+		p.pushClip(Rect{ox, -far, cw, 2 * far}, [4]float32{})
+	}
+	if spans := e.paintSpans(&sp); !e.contentSet || l != e.tl || !p.contentText(e, ox, oy, ts, spans) {
+		p.textLayout(l, ox, oy, ts.color, ts, spans)
+		if e.objectFn != nil {
+			paintObjects(p, l, ox, oy, e.objectFn)
+		}
+	}
+	if clipX {
+		p.popClip()
+		p.clip = savedClip
+	}
+	p.inline = nil
+}
+
+// textUpTo paints the text of e up to the rune its TextUpTo tells of.
+func (p *Painter) textUpTo(e *node) {
+	end := e.textEnd(p)
+	l := e.tl
+	if l == nil || end <= 0 {
+		return
+	}
+	n := 0
+	for n < len(l.Lines) && l.Lines[n].Start < end {
+		n++
+	}
+	if n == 0 {
+		return
+	}
+	if last := l.Lines[n-1]; n < len(l.Lines) || last.End > end {
+		cut := *l
+		cut.Lines = append(p.rt.cutLines[:0], l.Lines[:n]...)
+		p.rt.cutLines = cut.Lines
+		if last.End > end {
+			cut.Lines[n-1] = lineUpTo(last, end)
+		}
+		l = &cut
+	}
+	p.text(e, l)
+}
+
+// lineUpTo returns line with the glyphs of the runes before end alone.
+func lineUpTo(line text.Line, end int) text.Line {
+	after := func(g text.Glyph) bool { return g.Cluster >= end }
+	if n := slices.IndexFunc(line.Glyphs, after); n >= 0 {
+		if rest := line.Glyphs[n:]; slices.ContainsFunc(rest, func(g text.Glyph) bool { return !after(g) }) {
+			// Right-to-left text, whose first glyphs are its last runes.
+			line.Glyphs = slices.DeleteFunc(slices.Clone(line.Glyphs), after)
+		} else {
+			line.Glyphs = line.Glyphs[:n]
+		}
+	}
+	line.End, line.Width = end, 0
+	if n := len(line.Glyphs); n > 0 {
+		line.X = line.Glyphs[0].X
+		line.Width = line.Glyphs[n-1].X + line.Glyphs[n-1].Advance - line.X
+	}
+	return line
+}
+
 // textLayout paints a laid out text from (x, y), in color, with the
 // background, underline or strikethrough of ts, and the colors, backgrounds
 // and lines of the spans of sp, if any.
@@ -1046,10 +1105,10 @@ func (p *Painter) textLayout(l *text.Layout, x, y float32, color Color, ts textS
 	p.textBackgrounds(l, x, y, ts, sp)
 	// Content transitions also paint the old layout; only the current text
 	// carries its selection, in the same position, clip and opacity as its glyphs.
-	if e := p.inline; e != nil && e.tl == l {
+	if e := p.inline; e != nil && (e.tl == l || e.textEnd != nil) {
 		if ed := e.st.editor; ed != nil && e.flags&flagSelectable != 0 && p.rt.textSelectionVisible(e.st) {
 			if a, b := ed.selection(); a != b {
-				for _, r := range l.Selection(a, b) {
+				for _, r := range e.tl.Selection(a, b) {
 					p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, ts.selectionColor(p.Theme()), 0)
 				}
 			}
@@ -1156,10 +1215,21 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		run.ids, run.pens, run.glyphs = run.ids[:0], run.pens[:0], run.glyphs[:0]
 		run.scale, run.hint = s, gs.hint()
 	}
+	flush := func() {
+		if end := int32(len(p.s.Glyphs)); end > start {
+			gs.add(p, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
+			start = end
+		}
+	}
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if clips && (y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y) {
 			continue
+		}
+		if p.drawing {
+			// Painted again alone (paintPart), the text changes in a line or
+			// two: apart, only those are drawn again.
+			flush()
 		}
 		baseline := sys.Baseline((y+line.Baseline)*s + gs.dy)
 		for _, g := range line.Glyphs {
@@ -1205,9 +1275,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 			p.decorations(l, li, 0, len(line.Glyphs), x, y, deco, color)
 		}
 	}
-	if end := int32(len(p.s.Glyphs)); end > start {
-		gs.add(p, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
-	}
+	flush()
 }
 
 // textStrokeLinks publishes the paint and glyph lookup used for strokes.

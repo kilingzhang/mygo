@@ -3648,7 +3648,24 @@ either.
   the inspector shows or a drag moves, and once the parts have added more
   glyphs, stops and words than `partsGrowth` past what the whole frame
   held. `TestRepaintPartsMatchWhole` compares the frames with those
-  painted whole (`engine.noParts`). Such a frame is asked for with
+  painted whole (`engine.noParts`). A drawing that repeats
+  (`Painter.AnimationLoop`) needs no frames at all where the window can
+  play it by itself (`ui/film.go`, macOS with Metal): once it has kept
+  still for `filmAfter`, frames drawn anyway draw one period of it ahead
+  on the CPU, `filmSlice` each, with what lies around it, and the scene
+  carries it as a `scene.Film` from then on. The Metal renderer shows a
+  film as a layer over the frame whose image holds every step, and a Core
+  Animation of the part that shows (`internal/gpu/metal/film.go`). Each
+  frame painting the view whole draws three of the steps again and drops
+  the film when a pixel differs, as when the text or the theme changed or
+  the row moved. A drawing another one reaches into is never filmed
+  (`engine.crowded`). A light over a drawing (`Painter.AnimationSweep`)
+  keeps, whatever its width, only the drawing unlit and lit by each layer:
+  its film (`scene.Sweep`) is each lit picture, clear where the layer
+  changes nothing, behind a mask as strong as the light, whose position
+  Core Animation moves. The window paints the drawing unlit under it, and
+  a frame that finds the film out of date draws a new one before it is
+  presented, so the light never goes out for a frame. Such a frame is asked for with
   `redraw` set, which every event of the surface clears (`buildNext`), so
   that the frame builds anew in case the event changed what the view
   shows; anything asking for a frame built anew clears it too (`askBuild`),

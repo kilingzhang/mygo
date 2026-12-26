@@ -340,6 +340,47 @@ draws at the fastest rate anything in it asks for, so a drawing asking for
 Pacing with `p.After(time.Second / 60)` instead draws unevenly: a frame
 asked for later than a refresh waits for the next.
 
+A drawing that repeats, as a spinner or a light running over a label,
+costs least with `p.AnimationLoop(period, fps)`, which asks for the frames
+and returns where in the period the drawing is. On macOS the window draws
+one period ahead, hands it to the system and draws no more frames for it,
+however long it goes on; elsewhere, and until then, it paints the drawing
+again `fps` times a second:
+
+```go
+ui.Box(c).Size(60, 10).Draw(func(p *ui.Painter, r ui.Rect) {
+	at := p.AnimationLoop(2*time.Second, 60).Seconds() / 2 // 0 to 1
+	x := r.X + (r.W-10)*float32(at)
+	p.Fill(ui.Rect{X: x, Y: r.Y, W: 10, H: 10}, c.Theme().Accent, 5)
+})
+```
+
+Draw from what it returns alone, not from `p.Now()`, within the element or
+close around it, and ask for no other frames in the same `Draw`. Loops that
+reach into each other, and those too large to keep a period of (8 MB), are
+painted.
+
+A light that runs over something large, as over the label of what works,
+is `p.AnimationSweep(period, fps, from, to, reach, layers...)`: the system
+then moves only the light, over pictures of the drawing unlit and lit. Each
+layer is how strongly the light shows, from `reach` left of its middle to
+`reach` right of it. Paint what it asks for:
+
+```go
+light := []float32{0, 0.3, 1, 0.3, 0}
+label.Draw(func(p *ui.Painter, r ui.Rect) {
+	x, layer := p.AnimationSweep(2*time.Second, 60, r.X-40, r.X+r.W+40, 40, light)
+	switch layer {
+	case 0:
+		drawLabel(p, r, dim) // under the light
+	case 1:
+		drawLabel(p, r, bright) // where the light is
+	default:
+		drawLabelLitAt(p, r, x) // the window paints it itself
+	}
+})
+```
+
 Such a `Draw` sees the state as the view last ran: what it reads that
 changes otherwise is the view's to build anew, after `Window.Update`.
 
