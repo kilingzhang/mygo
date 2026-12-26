@@ -14,7 +14,9 @@ import (
 func TestDataDragFormatMappings(t *testing.T) {
 	load()
 	withPool(func() {
-		registerDataDragClasses()
+		if !hasClass("MyGoSurfaceView") {
+			registerSurfaceClass() // registers the drag classes too, once a process
+		}
 		for _, f := range []transfer.Format{transfer.Text, transfer.HTML, transfer.PNG, transfer.URIList, transfer.FileList, "application/vnd.mygo.test+json"} {
 			typ := macType(f)
 			if got := macFormat(typ); got != f {

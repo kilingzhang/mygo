@@ -575,6 +575,10 @@ func (s *surface) frameNow(paced bool) {
 	s.deferred = s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: paced}) && paced
 }
 
+// flushTransaction commits Core Animation's transaction now, rather than at
+// the end of the run loop's pass; tests replace it.
+var flushTransaction = func() { send(class("CATransaction"), "flush") }
+
 // presentsWithTransaction reports whether the GPU renderer's CAMetalLayer
 // presents with Core Animation's transaction (internal/gpu/metal), as it
 // does the frames that change it: the frame drawn last then takes a
@@ -1402,6 +1406,15 @@ func registerSurfaceClass() {
 				// resize (the view's needsDisplay tells nothing): the
 				// frame shows with the window's changes then.
 				return
+			}
+			if s.presentsWithTransaction() {
+				// The last frame, as a resize's, keeps its drawable
+				// until the transaction commits, which this thread
+				// does once it is done here: a frame waiting for a
+				// drawable now could wait until nextDrawable gives up,
+				// a second later. A tick comes right behind such a
+				// frame most often on displays of high refresh rates.
+				flushTransaction()
 			}
 			s.frameNow(true)
 		}),

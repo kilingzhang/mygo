@@ -6140,15 +6140,17 @@ either.
     show, and the window kept the last frame stretched to its new size
     (#1044). So does one asked for after a pause, which would otherwise
     draw from the backend's queue (`drawSoon`) in a pass of its own, and
-    not show either. The main thread never
-    waits for the display: after each frame presented as soon as drawn, a
-    goroutine on a thread of its own (`present.go`) takes the next frame's
-    drawable, which `nextDrawable` holds back while the display holds the
-    others, most of a refresh at times. A frame that comes while it does
-    is built at once, its canvases and instances ready, and waits
-    (`pendingFrame`); once the goroutine has the drawable, it has the
-    main thread (`SetPost`, through `surface.Conn.Post`) draw the frame
-    into it and present it. Frames of the display link's ticks
+    not show either. A display link's tick after a frame presented with
+    the transaction commits it before drawing, as that frame keeps its
+    drawable until then, and the next could wait a second for one. The
+    main thread never waits for the display: after each frame presented
+    as soon as drawn, a goroutine on a thread of its own (`present.go`)
+    takes the next frame's drawable, which `nextDrawable` holds back while
+    the display holds the others, most of a refresh at times. A frame that
+    comes while it does is built at once, its canvases and instances
+    ready, and waits (`pendingFrame`); once the goroutine has the
+    drawable, it has the main thread (`SetPost`, through
+    `surface.Conn.Post`) draw the frame into it and present it. Frames of the display link's ticks
     (`platform.SurfaceEvent.Paced`) are not built while one waits
     (`Renderer.Ready`, `windowHost.waitDisplay`): the next draws once it
     was presented (`platform.PacedSurface.FrameNow`), at the time its tick
