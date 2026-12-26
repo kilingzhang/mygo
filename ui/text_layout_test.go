@@ -86,3 +86,23 @@ func TestBaselineShiftObjects(t *testing.T) {
 		t.Errorf("objects %+v on a baseline at %v", objs, line.Baseline)
 	}
 }
+
+// TestTextShapedAgainInOtherColors gives a text whose colors move, as one that
+// fades in, the shape it had, and one in another font a shape of its own.
+func TestTextShapedAgainInOtherColors(t *testing.T) {
+	font := Font{Size: 15}
+	shape := TextShape{Width: 120}
+	red, blue := Color{R: 255, A: 255}, Color{B: 255, A: 255}
+	a := ShapeRichTextWith([]Span{{Text: "the letters ", Color: red}, {Text: "come in", Color: blue}}, font, shape)
+	b := ShapeRichTextWith([]Span{{Text: "the let", Color: blue}, {Text: "ters come in", Color: red}}, font, shape)
+	if a.shapedText != b.shapedText {
+		t.Error("the same words were shaped again for other colors")
+	}
+	if a.spans[0].Color != red || b.spans[0].Color != blue {
+		t.Error("a layout lost its own colors")
+	}
+	c := ShapeRichTextWith([]Span{{Text: "the let", Color: blue}, {Text: "ters come in", Color: red, Weight: 700}}, font, shape)
+	if c.shapedText == b.shapedText {
+		t.Error("bold words took the shape of regular ones")
+	}
+}

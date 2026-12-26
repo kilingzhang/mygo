@@ -15,11 +15,67 @@ import (
 // Its geometry methods are safe from any goroutine. Drawing uses a Painter
 // during the view's frame. Offsets are UTF-16, matching TextInputClient.
 type TextLayout struct {
+	*shapedText
+	spans []Span
+}
+
+// shapedText is the shape of a text, which layouts of the same text in the
+// same fonts share: each paints it in the colors of its own spans.
+type shapedText struct {
 	mu         sync.Mutex
 	l          *text.Layout
 	units      []int // rune offset -> UTF-16 offset
 	boundaries []int // grapheme boundaries in runes
-	spans      []Span
+}
+
+// lastShaped are the texts shaped last. A text whose colors move, as one that
+// fades in as it is written, is shaped for each frame with the same words in
+// the same fonts, and only takes its other colors.
+var lastShaped struct {
+	mu   sync.Mutex
+	gen  uint64
+	of   [4]*shapedText
+	next int
+}
+
+// maxShapedAgain is the longest text lastShaped keeps, in bytes.
+const maxShapedAgain = 16 << 10
+
+// shapeAgain returns the shape of p, made anew unless it is one of the last.
+func shapeAgain(p text.Params) *shapedText {
+	sys, last := text.Shared(), &lastShaped
+	gen := sys.Generation()
+	if len(p.Text) <= maxShapedAgain {
+		last.mu.Lock()
+		if last.gen != gen {
+			last.gen, last.of = gen, [len(last.of)]*shapedText{}
+		}
+		for _, t := range last.of {
+			if t != nil && t.l.Params == p {
+				last.mu.Unlock()
+				return t
+			}
+		}
+		last.mu.Unlock()
+	}
+	l := sys.Shape(p)
+	t := &shapedText{l: l, units: make([]int, len(l.Runes)+1)}
+	for i, r := range l.Runes {
+		t.units[i+1] = t.units[i] + utf16.RuneLen(r)
+	}
+	var boundaries text.Boundaries
+	boundaries.Reset(l.Runes)
+	// Boundary iteration is per shaped paragraph, never per document edit.
+	t.boundaries = boundaries.GraphemeOffsets()
+	if len(p.Text) <= maxShapedAgain {
+		last.mu.Lock()
+		if last.gen == gen {
+			last.of[last.next] = t
+			last.next = (last.next + 1) % len(last.of)
+		}
+		last.mu.Unlock()
+	}
+	return t
 }
 
 // TextAffinity chooses a caret's preceding or following logical edge. Bidi
@@ -164,16 +220,7 @@ func shapeTextAligned(s string, font Font, shape TextShape, spans []Span) *TextL
 	case shape.Align == End:
 		params.Align = text.End
 	}
-	l := text.Shared().Shape(params)
-	t := &TextLayout{l: l, units: make([]int, len(l.Runes)+1), spans: spans}
-	for i, r := range l.Runes {
-		t.units[i+1] = t.units[i] + utf16.RuneLen(r)
-	}
-	var boundaries text.Boundaries
-	boundaries.Reset(l.Runes)
-	// Boundary iteration is per shaped paragraph, never per document edit.
-	t.boundaries = boundaries.GraphemeOffsets()
-	return t
+	return &TextLayout{shapedText: shapeAgain(params), spans: spans}
 }
 
 // TextObject is an inline object of a TextLayout (Span.ObjectWidth): the

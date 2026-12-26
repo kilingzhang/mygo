@@ -307,13 +307,22 @@ func spanStyle(s Span, end int) text.Span {
 		ObjectWidth: s.ObjectWidth, ObjectHeight: s.ObjectHeight, ObjectDescent: s.ObjectDescent, BaselineShift: s.BaselineShift, PaddingX: s.PaddingX, PaddingStart: s.PaddingStart}
 }
 
-// encodeSpans encodes the styles of spans for a layout.
+// encodeSpans encodes the styles of spans for a layout. Spans that differ in
+// how they are painted alone are one to it.
 func encodeSpans(spans []Span) string {
-	ts := make([]text.Span, len(spans))
+	ts := make([]text.Span, 0, len(spans))
 	end := 0
-	for i, s := range spans {
+	for _, s := range spans {
 		end += utf8.RuneCountInString(s.Text)
-		ts[i] = spanStyle(s, end)
+		style := spanStyle(s, end)
+		if n := len(ts); n > 0 && s.ObjectWidth == 0 && s.PaddingX == 0 && s.PaddingStart == 0 {
+			last := ts[n-1]
+			if last.End = end; last == style {
+				ts[n-1] = style
+				continue
+			}
+		}
+		ts = append(ts, style)
 	}
 	return text.EncodeSpans(ts)
 }
