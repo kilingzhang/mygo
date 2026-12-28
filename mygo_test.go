@@ -1351,6 +1351,19 @@ func TestEval(t *testing.T) {
 	if v, err := w.Page().Eval("void 0"); v != nil || err != nil {
 		t.Errorf("Eval undefined = %v, %v", v, err)
 	}
+	// Text cut in the middle of an emoji holds half of a surrogate pair,
+	// in what the code returns and in what it throws.
+	fw.AsyncFunction = func(string) (string, error) { return `{"ok":true,"v":["a\ud83d"]}`, nil }
+	if v, err := w.Page().Eval("cut"); err != nil || !reflect.DeepEqual(v, []any{"a\uFFFD"}) {
+		t.Errorf("Eval of a cut emoji = %q, %v", v, err)
+	}
+	if v, err := EvalAs[[]string](w.Page(), "cut"); err != nil || !slices.Equal(v, []string{"a\uFFFD"}) {
+		t.Errorf("EvalAs of a cut emoji = %q, %v", v, err)
+	}
+	fw.AsyncFunction = func(string) (string, error) { return `{"ok":false,"e":"a\ud83d"}`, nil }
+	if _, err := w.Page().Eval("cut"); !errors.As(err, &evalErr) || evalErr.Message != "a\uFFFD" {
+		t.Errorf("Eval throwing a cut emoji = %v", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	fw.AsyncFunction = func(string) (string, error) { return "", fake.ErrNoReply }
