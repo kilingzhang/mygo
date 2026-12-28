@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,8 @@ type DownloadEvent struct {
 	Preventable
 	// URL of the download.
 	URL string
-	// SuggestedName is the file name the page or the server suggests.
+	// SuggestedName is the file name the page or the server suggests, with
+	// underscores on Windows for what no file name there can have.
 	SuggestedName string
 	// Path is where the file is saved: by default SuggestedName in the
 	// Downloads directory, numbered when a file has that name. A file
@@ -68,6 +70,9 @@ func (h *windowHandler) DownloadStarted(url, suggested string) string {
 		return ""
 	}
 	name := filepath.Base(filepath.Clean("/" + strings.ReplaceAll(suggested, `\`, "/")))
+	if runtime.GOOS == "windows" {
+		name = windowsFileName(name)
+	}
 	if name == "/" || name == "." || name == "" {
 		name = "download"
 	}
@@ -84,6 +89,25 @@ func (h *windowHandler) DownloadStarted(url, suggested string) string {
 		c.started(w, e, path, served)
 	}
 	return path
+}
+
+// windowsFileName returns name with an underscore for each character that
+// no file name has on Windows, as browsers save it, "" if nothing is left.
+// Most of them fail to make a file, but a colon hides what is saved: it
+// goes to a stream of the file named before the colon, which looks empty.
+func windowsFileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`<>:"|?*`, r) {
+			return '_'
+		}
+		return r
+	}, name)
+	// Windows drops dots and spaces at the end; "\" is Base's of no name.
+	name = strings.TrimRight(name, `. \`)
+	if name != "" && !filepath.IsLocal(name) {
+		name = "_" + name // a device, such as NUL
+	}
+	return name
 }
 
 // servingScheme tells DownloadStarted that the core serves the download

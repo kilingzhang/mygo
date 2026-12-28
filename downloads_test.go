@@ -3,10 +3,13 @@
 package mygo
 
 import (
+	"cmp"
 	"errors"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -61,6 +64,60 @@ func TestDownloadEvents(t *testing.T) {
 		}
 	case <-time.After(wait.Guard):
 		t.Fatal("the scheme download did not finish")
+	}
+}
+
+// A download is saved whole, under the name the app or the server gives it
+// where the system takes the name. Windows wrote "export 10:30.csv" into a
+// stream of an empty file "export 10", and reported it as saved.
+func TestDownloadNames(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
+	defer App.SetPath(PathDownloads, "")
+	name := ""
+	if err := Protocol.HandleFunc("dlnames", func(w http.ResponseWriter, r *http.Request) {
+		if name != "" {
+			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		}
+		w.Write([]byte("the content"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer Protocol.Unhandle("dlnames")
+	done := make(chan *Download, 1)
+	defer w.Page().OnDownloadDone(func(d *Download) { done <- d })()
+	for _, tt := range []struct{ name, windows string }{
+		{"export.csv", "export.csv"},
+		{"export 10:30.csv", "export 10_30.csv"},
+		{`<a>|"b"?*.txt`, "_a___b___.txt"},
+		{"NUL", "_NUL"},
+		{"", "download"},
+	} {
+		dir := t.TempDir()
+		App.SetPath(PathDownloads, dir)
+		name = tt.name
+		want := cmp.Or(tt.name, "download")
+		if runtime.GOOS == "windows" {
+			want = tt.windows
+		}
+		onMain(func() { fw.H.SchemeDownload("dlnames://localhost/") })
+		select {
+		case d := <-done:
+			if d.Err != nil || d.Path != filepath.Join(dir, want) {
+				t.Errorf("%q: download = %+v, want the name %q", tt.name, d, want)
+			}
+		case <-time.After(wait.Guard):
+			t.Fatalf("%q: the download did not finish", tt.name)
+		}
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) != 1 || files[0].Name() != want {
+			t.Errorf("%q: the directory has %v, %v, want %q", tt.name, files, err, want)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, want)); string(b) != "the content" {
+			t.Errorf("%q: saved %q", tt.name, b)
+		}
+	}
+	if got := windowsFileName("export 10:30\t.csv. ."); got != "export 10_30_.csv" {
+		t.Errorf("windowsFileName = %q", got)
 	}
 }
 
