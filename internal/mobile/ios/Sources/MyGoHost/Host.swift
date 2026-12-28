@@ -621,7 +621,7 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
     func setFrameRate(_ c: SetFrameRateCall) { surface(c.id)?.setFrameRate(c.fps) }
     func setTextInput(_ c: SetTextInputCall) { surface(c.id)?.setTextInput(c) }
     func setCursor(_ c: SetCursorCall) { surface(c.id)?.setCursor(c.cursor) }
-    func accessibilityChanged(_ c: AccessibilityChangedCall) { surface(c.id)?.accessibilityChanged(focus: c.focus) }
+    func accessibilityChanged(_ c: AccessibilityChangedCall) { surface(c.id)?.accessibilityChanged(c) }
     func announce(_ c: AnnounceCall) { UIAccessibility.post(notification: .announcement, argument: c.text) }
     func showMenu(_ c: ShowMenuCall) { surface(c.id)?.showMenu(c) }
     func hideMenu(_ c: HideMenuCall) { surface(c.id)?.hideMenu() }

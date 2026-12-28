@@ -34,6 +34,8 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     var textContentType: UITextContentType! = nil
 
     private var elements: [AccessElement]?
+    /// The element with Go's keyboard focus, 0 for none.
+    private var accessFocus = 0
 
     /// What Go's renderer adds its layer to, from its thread. The view's own
     /// layer is UIKit's, which allows changes on the main thread alone.
@@ -626,10 +628,22 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     // VoiceOver.
 
-    func accessibilityChanged(focus: Int) {
-        elements = nil
-        let target = focus != 0 ? accessibilityElements?.first(where: { ($0 as? AccessElement)?.node == focus }) : nil
+    /// VoiceOver loses its place as its element goes, and starts over as the
+    /// layout changes: the elements stay, told anew what they say, and the
+    /// layout is said to change only as they come, go or move. It goes to
+    /// the one with the focus as the focus moves there.
+    func accessibilityChanged(_ c: AccessibilityChangedCall) {
+        let moved = c.focus != accessFocus
+        accessFocus = c.focus
+        if elements != nil || moved && c.focus != 0 { readElements() }
+        guard c.layout else { return }
+        let target = moved && c.focus != 0 ? elements?.first { $0.node == c.focus } : nil
         UIAccessibility.post(notification: .layoutChanged, argument: target)
+    }
+
+    private func readElements() {
+        guard let nodes = Go.answer(Event.accessibilityTree(id: id), { AccessibilityTreeReply(&$0).nodes }) else { return }
+        elements = AccessElement.decode(nodes, in: self, keeping: elements ?? [])
     }
 
     override var isAccessibilityElement: Bool {
@@ -639,10 +653,8 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     override var accessibilityElements: [Any]? {
         get {
-            if let e = elements { return e }
-            guard let nodes = Go.answer(Event.accessibilityTree(id: id), { AccessibilityTreeReply(&$0).nodes }) else { return [] }
-            elements = AccessElement.decode(nodes, in: self)
-            return elements
+            if elements == nil { readElements() }
+            return elements ?? []
         }
         set {}
     }
@@ -814,14 +826,17 @@ final class AccessElement: UIAccessibilityElement {
         case tab = 18, toggleButton = 31, menuItem = 40, heading = 43
     }
 
-    static func decode(_ b: [UInt8], in surface: SurfaceWindow) -> [AccessElement] {
+    /// The elements Go encoded, those of old that are still there among them.
+    static func decode(_ b: [UInt8], in surface: SurfaceWindow, keeping old: [AccessElement]) -> [AccessElement] {
+        let kept = Dictionary(old.map { ($0.node, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [AccessElement] = []
         b.withUnsafeBytes { buf in
             var r = WireReader(buf)
             while r.at < buf.count {
-                let e = AccessElement(accessibilityContainer: surface)
+                let node = r.int()
+                let e = kept[node] ?? AccessElement(accessibilityContainer: surface)
                 e.surface = surface
-                e.node = r.int()
+                e.node = node
                 _ = r.int() // the parent: VoiceOver reads the elements in order
                 let role = r.int()
                 let label = r.string(), value = r.string(), hint = r.string()

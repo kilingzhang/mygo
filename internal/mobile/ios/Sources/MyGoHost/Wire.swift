@@ -1007,10 +1007,12 @@ public struct SetCursorCall {
 public struct AccessibilityChangedCall {
     public var id: Int = 0
     public var focus: Int = 0
+    public var layout: Bool = false
     public init() {}
     init(_ r: inout WireReader) {
         id = r.int()
         focus = r.int()
+        layout = r.bool()
     }
 }
 
@@ -1413,7 +1415,7 @@ public protocol HostCalls: AnyObject {
     func setTextInput(_ c: SetTextInputCall)
     /// the pointer's shape, for a mouse or a trackpad
     func setCursor(_ c: SetCursorCall)
-    /// the tree of accessible elements changed; Focus names the one with the focus
+    /// the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say
     func accessibilityChanged(_ c: AccessibilityChangedCall)
     func announce(_ c: AnnounceCall)
     /// the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers
