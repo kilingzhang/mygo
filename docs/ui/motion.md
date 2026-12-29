@@ -220,6 +220,11 @@ for i := range app.rows {
 }
 ```
 
+A finger that goes across on something that scrolls sideways inside a
+`Draggable` scrolls it while there is more of it that way. At its end the
+finger moves the `Draggable`, so that a page is swiped away from a wide
+table too.
+
 `DragOffset()` returns where the element shows in this frame, following
 the pointer or on its way to rest, for what follows it, as a backdrop
 fading as a sheet goes down. Reading it builds the view in every frame

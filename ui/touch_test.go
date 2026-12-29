@@ -462,6 +462,56 @@ func TestTouchDraggableAxisInScroll(t *testing.T) {
 	tt.FingerUp(40, 51)
 }
 
+// A finger across moves what scrolls sideways while there is more of it that
+// way, and at its end the Draggable around it.
+func TestTouchDraggableAroundSidewaysScroll(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		dir   Direction
+		at    float64 // of 300
+		dx    float32
+		drags bool
+	}{
+		{"at the start, back", LeftToRight, 0, 60, true},
+		{"at the start, on", LeftToRight, 0, -60, false},
+		{"between, back", LeftToRight, 150, 60, false},
+		{"between, on", LeftToRight, 150, -60, false},
+		{"at the end, back", LeftToRight, 300, 60, false},
+		{"at the end, on", LeftToRight, 300, -60, true},
+		{"RTL at the start, back", RightToLeft, 0, -60, true},
+		{"RTL at the start, on", RightToLeft, 0, 60, false},
+		{"RTL at the end, back", RightToLeft, 300, -60, false},
+		{"RTL at the end, on", RightToLeft, 300, 60, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s ScrollState
+			var off Point
+			tt := coreNewTester(func(c *context) {
+				coreBox(c).Fill().Direction(tc.dir).Draggable(&off, DraggableOptions{Axis: Horizontal}).Children(func() {
+					coreScrollHorizontal(c).Fill().TrackScroll(&s).Children(func() {
+						coreBox(c).Size(500, 100).Shrink(0)
+					})
+				})
+			}, 200, 200)
+			tt.Frame()
+			s.X = float32(tc.at)
+			tt.Frame()
+			was := s.X
+			tt.FingerDown(100, 50)
+			tt.Advance(time.Millisecond)
+			tt.FingerMove(100+tc.dx/2, 51)
+			tt.Frame()
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(100+tc.dx, 51)
+			tt.Frame()
+			if dragged, scrolled := off.X != 0, s.X != was; dragged != tc.drags || scrolled == tc.drags {
+				t.Errorf("dragged %v, scrolled from %v to %v", off.X, was, s.X)
+			}
+			tt.FingerUp(100+tc.dx, 51)
+		})
+	}
+}
+
 // Pulling a container past its top by enough refreshes it.
 func TestPullToRefresh(t *testing.T) {
 	defer func(k overscroll) { overscrollKind = k }(overscrollKind)

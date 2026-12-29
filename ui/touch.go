@@ -288,7 +288,7 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 			if axis == Horizontal && dx > 0 && rt.startEdgeSwipe(t) {
 				return true
 			}
-			if d := rt.draggableAlong(t.x0, t.y0, axis); d != nil && d != rt.pressed {
+			if d := rt.draggableAlong(t.x0, t.y0, axis, dx); d != nil && d != rt.pressed {
 				// A row's content takes clicks, the row what goes across.
 				rt.cancelPress()
 				t.waiting = false
@@ -601,8 +601,10 @@ func (rt *engine) dragsPress(axis Orientation) bool {
 }
 
 // draggableAlong returns the innermost Draggable around what is under x, y
-// that moves along axis, if nothing inside it scrolls that way.
-func (rt *engine) draggableAlong(x, y float32, axis Orientation) *state {
+// that moves along axis, if nothing inside it scrolls that way. went is how
+// far the finger went along it: a container at its end across leaves the finger
+// to what is around it.
+func (rt *engine) draggableAlong(x, y float32, axis Orientation, went float32) *state {
 	for _, id := range rt.hitChain(x, y) {
 		s := rt.states[id]
 		if s == nil {
@@ -612,6 +614,12 @@ func (rt *engine) draggableAlong(x, y float32, axis Orientation) *state {
 			return s
 		}
 		if axis == Vertical && s.flags&flagScrollY != 0 && s.contentH > float64(s.h) || axis == Horizontal && s.flags&flagScrollX != 0 && s.contentW > float64(s.w) {
+			if axis == Horizontal {
+				back := went > 0 != s.rtl // toward its start, at the right when RTL
+				if back && s.scrollX < 1 || !back && s.scrollX > s.contentW-float64(s.w)-1 {
+					continue
+				}
+			}
 			return nil
 		}
 	}
