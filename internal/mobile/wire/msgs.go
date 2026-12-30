@@ -111,6 +111,7 @@ const (
 	CallDeleteCookie             = 105
 	CallClearSiteData            = 106
 	CallClipboardHolds           = 107
+	CallPluginCallSync           = 108
 )
 
 // Numbers of events.
@@ -2260,6 +2261,33 @@ type ClipboardHoldsReply struct {
 func (m *ClipboardHoldsReply) Decode(r *Reader) {
 	m.Text = r.Bool()
 	m.Image = r.Bool()
+}
+
+// PluginCallSync is a plugin's bounded synchronous native calculation; Args is JSON and Data is raw bytes.
+type PluginCallSync struct {
+	Plugin string
+	Method string
+	Args   string
+}
+
+func (m *PluginCallSync) Encode(w *Writer) {
+	w.Uvarint(CallPluginCallSync)
+	w.String(m.Plugin)
+	w.String(m.Method)
+	w.String(m.Args)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*PluginCallSync) Wait() bool { return true }
+
+type PluginCallSyncReply struct {
+	Handled bool
+	Data    []byte
+}
+
+func (m *PluginCallSyncReply) Decode(r *Reader) {
+	m.Handled = r.Bool()
+	m.Data = r.Bytes()
 }
 
 // ReadyEvent is the app finished launching.

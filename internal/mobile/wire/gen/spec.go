@@ -227,6 +227,9 @@ var calls = []msg{
 		args: []field{f("Req", "int"), f("Store", "int"), f("Types", "int")}},
 
 	{name: "ClipboardHolds", doc: "what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them", wait: true, reply: []field{f("Text", "bool"), f("Image", "bool")}},
+	{name: "PluginCallSync", doc: "a plugin's bounded synchronous native calculation; Args is JSON and Data is raw bytes", wait: true,
+		args: []field{f("Plugin", "string"), f("Method", "string"), f("Args", "string")},
+		reply: []field{f("Handled", "bool"), f("Data", "bytes")}},
 }
 
 // events go from the host to Go.

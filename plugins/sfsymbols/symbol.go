@@ -38,7 +38,7 @@ type symbol struct {
 //	sfsymbols.Symbol("trash").Size(20).Color(s.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
 //	sfsymbols.Symbol("sparkles").Fallback(sparkles) // an SVG where the system has none
 //
-// Where the system has no symbol of that name, on another OS or a macOS
+// Where the system has no symbol of that name, on another OS or a version of macOS or iOS
 // without it, it draws its Fallback, or nothing, at the same size.
 //
 // In a row aligned by baselines (s.Align(s.Baseline)) it sits on the

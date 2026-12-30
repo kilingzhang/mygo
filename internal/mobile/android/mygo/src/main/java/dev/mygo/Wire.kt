@@ -1590,6 +1590,28 @@ class ClipboardHoldsReply(
     }
 }
 
+class PluginCallSyncCall(
+    @JvmField var plugin: String = "",
+    @JvmField var method: String = "",
+    @JvmField var args: String = "",
+) {
+    constructor(r: WireReader) : this() {
+        plugin = r.string()
+        method = r.string()
+        args = r.string()
+    }
+}
+
+class PluginCallSyncReply(
+    @JvmField var handled: Boolean = false,
+    @JvmField var data: ByteArray = ByteArray(0),
+) {
+    fun encode(w: WireWriter) {
+        w.bool(handled)
+        w.bytes(data)
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1770,6 +1792,8 @@ interface HostCalls {
     fun clearSiteData(c: ClearSiteDataCall)
     /** what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them */
     fun clipboardHolds(): ClipboardHoldsReply
+    /** a plugin's bounded synchronous native calculation; Args is JSON and Data is raw bytes */
+    fun pluginCallSync(c: PluginCallSyncCall): PluginCallSyncReply
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1884,6 +1908,7 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         105 -> h.deleteCookie(DeleteCookieCall(r))
         106 -> h.clearSiteData(ClearSiteDataCall(r))
         107 -> { h.clipboardHolds().encode(w); return w.toByteArray() }
+        108 -> { h.pluginCallSync(PluginCallSyncCall(r)).encode(w); return w.toByteArray() }
     }
     return null
 }
