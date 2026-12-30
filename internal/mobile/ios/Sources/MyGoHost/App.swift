@@ -234,6 +234,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         Go.send(Event.active(active: true))
+        // A keyboard left up comes back with the app before its scene is
+        // active, while it covers nothing (keyboardCover).
+        for w in Host.shared.windows.values { w.reportSize() }
         if UIApplication.shared.supportsMultipleScenes { Go.send(Event.windowFront(id: ownWindow)) }
     }
 
