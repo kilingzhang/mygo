@@ -444,7 +444,7 @@ type ScrollEvent struct {
 	X, Y float32
 	// DX and DY are how far it scrolls, in DIPs: a touchpad's moves, which
 	// are Precise, or a wheel's lines or notches, as far apart as the
-	// platform makes them (40 DIPs a line on macOS). Momentum marks the
+	// platform makes them (20 DIPs a line on macOS). Momentum marks the
 	// scrolling a touchpad keeps on with after the fingers left it.
 	DX, DY            float32
 	Precise, Momentum bool
@@ -453,7 +453,11 @@ type ScrollEvent struct {
 	// view that follows the fingers and settles as they lift, as a
 	// reader turning its pages. The momentum after the lift has none.
 	Phase ScrollPhase
-	Mods  Modifiers
+	// Traditional marks a scroll whose DX and DY go against the fingers, as
+	// with macOS's natural scrolling off: a view that moves with the fingers,
+	// as one swiped away, turns them around.
+	Traditional bool
+	Mods        Modifiers
 }
 
 // ScrollPhase is where a scroll is in the gesture of the fingers on a

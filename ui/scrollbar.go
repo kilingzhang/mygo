@@ -820,6 +820,22 @@ func (e *engine) barPress(p Point) bool {
 		e.barDrag = barDrag{id: id, horizontal: !vertical, start: along, from: off,
 			travel: max(track-2*g.style.inset()-tLen, 0), reach: content - view}
 		e.stopScroll(id)
+	case e.prefs.ScrollbarClickJumps != (e.mods&Alt != 0):
+		// To the spot pressed, the thumb's middle under the pointer, which
+		// drags it on.
+		travel, reach := max(track-2*g.style.inset()-tLen, 0), max(content-view, 0)
+		to := float32(0)
+		if travel > 0 {
+			lead := along - tLen/2 - (tStart - off*travel/max(reach, 1e-3))
+			to = max(0, min(lead/travel, 1)) * reach
+		}
+		if vertical {
+			e.scrollBar(id, xe, 0, to-off)
+		} else {
+			e.scrollBar(id, xe, to-off, 0)
+		}
+		e.barDrag = barDrag{id: id, horizontal: !vertical, start: along, from: to, travel: travel, reach: reach}
+		e.stopScroll(id)
 	default:
 		// A page toward the press.
 		page := view * 0.9

@@ -522,8 +522,16 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.PointerScroll:
 		e.setMods(Modifiers(ev.Mods))
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
-			Precise: ev.Precise, Momentum: ev.Momentum, Phase: ScrollPhase(ev.Phase), Mods: Modifiers(ev.Mods)}
-		took, sideways := e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
+			Precise: ev.Precise, Momentum: ev.Momentum, Phase: ScrollPhase(ev.Phase), Traditional: ev.Traditional, Mods: Modifiers(ev.Mods)}
+		if e.trackpad == nil && ev.Phase == platform.ScrollBegan && trackpadOnDemand != nil {
+			e.trackpad = trackpadOnDemand(e)
+		}
+		var took, sideways bool
+		if e.trackpad != nil && (ev.Momentum || ev.Phase != platform.ScrollNoPhase) {
+			took, sideways = e.trackpad.scroll(&ev)
+		} else {
+			took, sideways = e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
+		}
 		if ev.Swipe {
 			// A touchpad's swipe between pages goes on where nothing took
 			// it sideways, as over a list it scrolled down.
@@ -1855,7 +1863,7 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 				e.tipsScrolled(id)
 				return true, false
 			}
-			if w, ok := x.scroll.virt.(wheeler); ok && !x.scroll.appScroll && !precise && !e.reduceMotion {
+			if w, ok := x.scroll.virt.(wheeler); ok && !x.scroll.appScroll && !precise && !e.reduceMotion && !e.prefs.DisableScrollAnimation {
 				// A wheel's notches glide, as in a scroll container; a
 				// touchpad's small moves already follow the fingers.
 				if gx, gy := w.notch(hdx, hdy); gx != 0 || gy != 0 {
@@ -1891,7 +1899,7 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 		x := e.x(id)
 		n := e.n(id)
 		var tx, ty float32
-		if !precise && !e.reduceMotion {
+		if !precise && !e.reduceMotion && !e.prefs.DisableScrollAnimation {
 			tx, ty = e.wheelTurning(id, dx, dy)
 		}
 		can := sy && (dy > 0 && x.scroll.scrollY < x.scroll.contentH-n.h || dy < 0 && x.scroll.scrollY > 0 || ty != 0) ||
@@ -1908,7 +1916,7 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 				// To the next place it rests at.
 				return true, dx != 0
 			}
-			if !precise && !e.reduceMotion {
+			if !precise && !e.reduceMotion && !e.prefs.DisableScrollAnimation {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)

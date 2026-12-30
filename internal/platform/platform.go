@@ -1612,6 +1612,11 @@ type Preferences struct {
 	// mouse or trackpad"), Windows's "Always show scrollbars", and Linux's
 	// gtk-overlay-scrolling or GNOME's overlay-scrolling turned off.
 	AlwaysShowScrollbars bool
+	// ScrollbarClickJumps reports that a press on a scroll bar's track goes
+	// to the spot pressed rather than a page on: macOS's "Click in the scroll
+	// bar to". DisableScrollAnimation that a wheel's notches scroll at once
+	// (macOS's AppleScrollAnimationEnabled).
+	ScrollbarClickJumps, DisableScrollAnimation bool
 	// TextScale is how many times larger than usual text should be, as
 	// Windows's and GNOME's text size settings say; 0 or 1 for usual.
 	TextScale float64

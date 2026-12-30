@@ -1088,8 +1088,9 @@ func scrollWheel(s *surface, ev id) {
 	precise := sendBool(ev, "hasPreciseScrollingDeltas")
 	momentum := sendInt(ev, "momentumPhase") != 0
 	if !precise {
-		// A mouse wheel scrolls by lines: 40 DIPs, as in browsers.
-		dx, dy = dx*40, dy*40
+		// A wheel scrolls by lines, of the 20 DIPs of AppKit's scroll views,
+		// which macOS's acceleration of wheels is made for.
+		dx, dy = dx*20, dy*20
 	}
 	phase := 0
 	if precise && !momentum {
@@ -1098,7 +1099,7 @@ func scrollWheel(s *surface, ev id) {
 	swipe := s.swipe.swiping(phase)
 	mods := eventMods(ev)
 	taken := s.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: x, Y: y, DX: -dx, DY: -dy, Precise: precise, Momentum: momentum, Swipe: swipe,
-		Phase: s.gesture.phase(phase), Mods: mods})
+		Phase: s.gesture.phase(phase), Traditional: !sendBool(ev, "isDirectionInvertedFromDevice"), Mods: mods})
 	if !swipe {
 		return
 	}

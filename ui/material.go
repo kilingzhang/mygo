@@ -25,6 +25,11 @@ type Preferences struct {
 	// mouse or trackpad"), Windows's "Always show scrollbars", and Linux's
 	// gtk-overlay-scrolling or GNOME's overlay-scrolling turned off.
 	AlwaysShowScrollbars bool
+	// ScrollbarClickJumps reports that a press on a scroll bar's track goes
+	// to the spot pressed rather than a page on, as macOS's "Click in the
+	// scroll bar to" says; Alt does the other. DisableScrollAnimation
+	// reports that a wheel's notches scroll at once rather than glide.
+	ScrollbarClickJumps, DisableScrollAnimation bool
 	// Accent is the accent color the user chose, which the default themes
 	// take (Theme.WithAccent); unset where the desktop has none.
 	Accent style.Color

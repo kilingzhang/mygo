@@ -590,7 +590,9 @@ type engine struct {
 	// of it. fingersMove says that what the fingers left going still
 	// moves, which the frames move on. stack is the window's Router shown
 	// as the system's stack of screens, a *routerStack (router_stack.go).
-	touch       toucher
+	touch toucher
+	// trackpad follows gestures on a Mac's touchpad (trackpad.go).
+	trackpad    *trackpad
 	fingersMove bool
 	stack       any
 	// insets are how far in the system covers the window's edges, as a
@@ -669,7 +671,7 @@ type engine struct {
 		locale  string
 		version uint64
 	}
-	asked                               bool
+	asked bool
 	// inner is innerText's memory.
 	inner innerTexts
 	// held says that a frame left work for the next while nothing of

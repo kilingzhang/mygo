@@ -45,7 +45,7 @@ const (
 // it.
 var overscrollKind = func() overscroll {
 	switch runtime.GOOS {
-	case "ios":
+	case "ios", "darwin": // on a Mac, for a touchpad (trackpad.go)
 		return overscrollBounce
 	case "android":
 		return overscrollStretch

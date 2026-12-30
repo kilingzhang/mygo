@@ -779,6 +779,9 @@ type SurfaceEvent struct {
 	Momentum bool
 	Swipe    bool
 	Phase    ScrollPhase
+	// Traditional marks a scroll whose DX and DY go against the fingers,
+	// with macOS's natural scrolling off.
+	Traditional bool
 	// Scale is PointerZoom's, and Rotation the radians clockwise two fingers
 	// turned since the last, on touch screens.
 	Scale, Rotation float64

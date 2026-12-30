@@ -371,6 +371,12 @@ func (t theme) Preferences() platform.Preferences {
 		// NSScrollerStyleLegacy (0) keeps scroll bars visible;
 		// NSScrollerStyleOverlay (1) shows them while scrolling.
 		p.AlwaysShowScrollbars = sendInt(class("NSScroller"), "preferredScrollerStyle") == 0
+		if defaults := send(class("NSUserDefaults"), "standardUserDefaults"); defaults != 0 {
+			p.ScrollbarClickJumps = sendBool(defaults, "boolForKey:", uintptr(nsString("AppleScrollerPagingBehavior")))
+			if on := send(defaults, "objectForKey:", uintptr(nsString("AppleScrollAnimationEnabled"))); on != 0 {
+				p.DisableScrollAnimation = !sendBool(on, "boolValue")
+			}
+		}
 		// The accent, as the app's appearance draws it.
 		var c id
 		appearance := class("NSAppearance")
