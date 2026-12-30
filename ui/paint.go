@@ -15,7 +15,7 @@ import (
 )
 
 // continuousCorners curves rounded corners as Apple does, on macOS.
-const continuousCorners = runtime.GOOS == "darwin"
+const continuousCorners = runtime.GOOS == "darwin" || runtime.GOOS == "ios"
 
 // atlasesMoved reports whether the glyph atlases every window shares grew
 // or were repacked since the last frame painted: its glyphs refer

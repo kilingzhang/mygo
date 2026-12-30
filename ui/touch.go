@@ -803,7 +803,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 
 // aim moves a finger to what it nearly touches: a finger going down on
 // nothing takes the nearest thing that takes presses within touchReach,
-// and stays that far from where it is until it lifts.
+// one on a control the nearest smaller control inside it, and stays that
+// far from where it is until it lifts.
 func (f *fingers) aim(ev *platform.SurfaceEvent) {
 	t := &f.t
 	switch {
@@ -835,15 +836,22 @@ var pressableOffsets = func() [16][2]float32 {
 // presses is, within touchReach: nothing when something under it does.
 func (f *fingers) nearestPressable(x, y float32) (dx, dy float32) {
 	e := f.e
-	takes := func(px, py float32) bool {
+	taker := func(px, py float32) nodeID {
 		id := e.hit(Point{px, py})
-		return id != 0 && e.n(id).flags&flagDisabled == 0 && e.n(id).flags&(flagClickable|flagFocusable|flagTextInput) != 0
+		if id == 0 || e.n(id).flags&flagDisabled != 0 || e.n(id).flags&(flagClickable|flagFocusable|flagTextInput) == 0 {
+			return 0
+		}
+		return id
 	}
-	if takes(x, y) || f.overScroller(x, y) {
+	owner := taker(x, y)
+	if owner != 0 && e.n(owner).first == 0 || owner == 0 && f.overScroller(x, y) {
 		return 0, 0
 	}
 	for _, o := range pressableOffsets {
-		if takes(x+o[0], y+o[1]) {
+		// From what takes the press, a finger goes only to a smaller
+		// control inside it, as a card's check box, never to what is
+		// around it.
+		if id := taker(x+o[0], y+o[1]); id != 0 && id != owner && (owner == 0 || e.within(id, owner)) {
 			return o[0], o[1]
 		}
 	}
@@ -1180,7 +1188,7 @@ func (f *fingers) drags(id nodeID, x, y float32, axis panAxes) bool {
 // inside it scrolls that way: but for content at its start that the
 // finger moves toward (toward > 0), which hands the finger on, as a
 // sheet's list scrolled to its top lets a finger going down drag the
-// sheet. When what the finger pressed already moved away from x, y within
+// sheet, and content that scrolls sideways at its end (toward < 0). When what the finger pressed already moved away from x, y within
 // the slop (as a divider or column edge), start from it instead; keep
 // pressHit while it stays inside e.pressed so an intermediate scroll
 // container is not skipped.
@@ -1198,7 +1206,7 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
-			if toward <= 0 || f.pulls(id) || !f.atStart(id, axis) {
+			if !(toward > 0 && !f.pulls(id) && f.atStart(id, axis) || toward < 0 && axis == panX && f.atEnd(id)) {
 				return 0
 			}
 		}
@@ -1306,6 +1314,13 @@ func (f *fingers) atStart(id nodeID, axis panAxes) bool {
 		return xe.scroll.scrollX <= 0
 	}
 	return xe.scroll.scrollY <= 0
+}
+
+// atEnd reports whether id, which scrolls sideways, has no more that way:
+// a finger going on leaves it to what is around it, as a pager's page.
+func (f *fingers) atEnd(id nodeID) bool {
+	x, _, maxX, _, _ := f.e.scrollLimits(id)
+	return x >= maxX
 }
 
 // pressOn has the finger press id, from where it went down.
