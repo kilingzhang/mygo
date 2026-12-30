@@ -824,8 +824,9 @@ features GTK 4 lacks become X11-only code beside it.
   veil's own color, opaque, and once: what shows is the text as GDI draws
   it on the color the shell's menus draw theirs on, its ClearType
   blending with it, rather than the grayscale antialiasing of text drawn
-  over black and over white for unblend to tell its alpha, and the pixels
-  GDI leaves no alpha to take the item's. A window that shows another
+  over black and over white for unblend to tell its alpha. The pixels
+  whose RGB changed take the item's color, opaque, even when GDI leaves
+  the alpha byte untouched. A window that shows another
   menu, as Windows' window menu, stays as it is, and so do its items.
   Elsewhere a menu MyGo draws has WinUI's solid background, the fallback
   of its Acrylic (`#F9F9F9`, dark `#2C2C2C`), its window's own border
