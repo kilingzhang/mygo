@@ -103,3 +103,50 @@ func TestTouchDraggableAroundSidewaysScroll(t *testing.T) {
 		})
 	}
 }
+
+// DraggableOptions.Where keeps a drag to a part of the element: a finger or a
+// mouse elsewhere leaves it, and scrolls what is there.
+func TestDraggableWhere(t *testing.T) {
+	offset := NewSignal(Point{})
+	scroll := NewScrollState()
+	clicks := 0
+	tt := NewTester(func() {
+		Column().Style(style.Width(200), style.Height(300)).
+			Draggable(offset, DraggableOptions{Axis: style.Vertical, Where: func(_, y float32) bool { return y <= 56 }}).
+			Children(func() {
+				ButtonBase().Style(style.Width(200), style.Height(40)).OnClick(func() { clicks++ })
+				Box().Style(style.Width(200), style.Height(76))
+				ScrollView().Style(style.Width(200), style.Height(184)).TrackScroll(scroll).Children(func() {
+					Box().Style(style.Width(200), style.Height(900))
+				})
+			})
+	}, 200, 400)
+	stroke(tt, Point{100, 20}, 0, 0, 80)
+	if at := offset.Peek().Y; at < 60 || clicks != 0 {
+		t.Fatalf("a finger on its head took it %v down, and clicked %d times", at, clicks)
+	}
+	offset.Set(Point{})
+	for range 60 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	stroke(tt, Point{100, 80}, 0, 0, 80)
+	if at := offset.Peek(); at != (Point{}) {
+		t.Errorf("a finger under its head took it to %v", at)
+	}
+	stroke(tt, Point{100, 200}, 0, 0, -80)
+	stroke(tt, Point{100, 200}, 0, 0, 30)
+	if at := offset.Peek(); at != (Point{}) || scroll.Y() == 0 {
+		t.Errorf("a finger on its list took it to %v and scrolled the list %v", at, scroll.Y())
+	}
+	tt.PressButton(Point{100, 80}, 0, 1)
+	tt.MoveTo(Point{100, 160})
+	tt.ReleaseButton(Point{100, 160}, 0)
+	if at := offset.Peek(); at != (Point{}) {
+		t.Errorf("a mouse under its head took it to %v", at)
+	}
+	tt.PressButton(Point{100, 50}, 0, 1)
+	tt.MoveTo(Point{100, 130})
+	if at := offset.Peek(); at.Y != 80 {
+		t.Errorf("a mouse on its head took it to %v", at)
+	}
+}

@@ -21,6 +21,12 @@ type DraggableOptions struct {
 	// go; Rigid stops it at them.
 	Bounds *Rect
 	Rigid  bool
+	// Where, if set, says where in the element, from its top left corner, a
+	// press may drag it from, as a sheet's header or the edge of a page. A
+	// finger landing elsewhere scrolls or drags what is there, as if the
+	// element were not Draggable. It runs on the main thread as the pointer
+	// comes down, and only tests.
+	Where func(x, y float32) bool
 	// Snap, if set, chooses where the element comes to rest once let go,
 	// from where the throw would carry it (Project, held within Bounds):
 	// as the nearest of a sheet's heights or of a pager's pages (Nearest).
@@ -171,6 +177,7 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 	x.moreOf().onPointer, x.fingerPans = beforePointer(x.more.onPointer, func(ev PointerEvent) { e.dragPointer(id, d, ev) }), false
 	// A finger moving its way on it, or on what inside it takes presses,
 	// moves it rather than what scrolls around it (DragAxis).
+	e.touchOf(id).dragFrom = o.Where
 	switch o.Axis {
 	case style.Horizontal:
 		e.touchOf(id).drags = panX
@@ -212,6 +219,10 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 	p := e.dragSpace(id, ev.Window)
 	switch ev.Kind {
 	case PointerPress:
+		if d.o.Where != nil && !d.o.Where(ev.X, ev.Y) {
+			d.pressed = false
+			return
+		}
 		// A press catches it where it shows.
 		m := e.ext[id].more.motion
 		caught := m.tracks[propDrag] != nil

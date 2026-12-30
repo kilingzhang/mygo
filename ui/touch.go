@@ -114,6 +114,9 @@ type touchExt struct {
 	drags panAxes
 	// dragWhere says where it follows one whichever way (DragWhere).
 	dragWhere func(x, y float32) bool
+	// dragFrom, unless nil, says where a finger lands to drag it along drags
+	// (DraggableOptions.Where): from elsewhere it follows none.
+	dragFrom func(x, y float32) bool
 	// dragAxis says DragAxis gave drags, which a mouse then follows too.
 	dragAxis        bool
 	alwaysBounce    bool
@@ -917,9 +920,12 @@ func (f *fingers) releaseCaught(was *touchPan) {
 // Nor does an editor that scrolls what it draws itself (scrollsItself), or
 // what says where it follows one (DragWhere, which dragsWhere asks as the
 // finger lands), unless it says which way its OnPointer does (DragAxis).
-func (f *fingers) follows(id nodeID) bool {
+//
+// One that a finger landing at x, y does not drag (DraggableOptions.Where)
+// follows none.
+func (f *fingers) follows(id nodeID, x, y float32) bool {
 	xe := f.e.ext[id]
-	if xe == nil || xe.more.onPointer == nil || xe.fingerPans {
+	if xe == nil || xe.more.onPointer == nil || xe.fingerPans || !f.dragsFrom(id, x, y) {
 		return false
 	}
 	t := xe.more.touch
@@ -948,8 +954,20 @@ func (f *fingers) dragsWhere(id nodeID, x, y float32) bool {
 	if xe == nil || xe.more.onPointer == nil || xe.more.touch == nil || xe.more.touch.dragWhere == nil {
 		return false
 	}
+	return f.at(id, x, y, xe.more.touch.dragWhere)
+}
+
+// dragsFrom reports whether a finger landing at x, y may drag id, as its
+// DraggableOptions.Where says.
+func (f *fingers) dragsFrom(id nodeID, x, y float32) bool {
+	xe := f.e.ext[id]
+	return xe == nil || xe.more.touch == nil || xe.more.touch.dragFrom == nil || f.at(id, x, y, xe.more.touch.dragFrom)
+}
+
+// at returns what fn says of x, y, a point of the window, in id's box.
+func (f *fingers) at(id nodeID, x, y float32, fn func(x, y float32) bool) (on bool) {
+	e := f.e
 	r, p := e.absRect(id), e.unpose(id, Point{x, y})
-	fn, on := xe.more.touch.dragWhere, false
 	e.handle(func() { on = fn(p.X-r.X, p.Y-r.Y) })
 	return on
 }
@@ -977,7 +995,7 @@ func (f *fingers) overScroller(x, y float32) bool {
 			if f.scrollsItself(id) && e.n(id).flags&flagDisabled == 0 {
 				return true, true
 			}
-			if f.follows(id) && e.n(id).flags&flagDisabled == 0 {
+			if f.follows(id, x, y) && e.n(id).flags&flagDisabled == 0 {
 				return false, true
 			}
 			if f.handlesScroll(id) && e.n(id).flags&flagDisabled == 0 {
@@ -1166,7 +1184,7 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 // claimed axes win; unclaimed ones yield when an ancestor scrolls along axis.
 func (f *fingers) drags(id nodeID, x, y float32, axis panAxes) bool {
 	e := f.e
-	if !f.follows(id) {
+	if !f.follows(id, x, y) {
 		return false
 	}
 	if xe := e.ext[id]; xe.more.touch != nil && xe.more.touch.drags != 0 {
@@ -1202,7 +1220,7 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 		if e.disabledIn(id, 0) {
 			return 0
 		}
-		if xe := e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.drags&axis != 0 && xe.more.onPointer != nil {
+		if xe := e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.drags&axis != 0 && xe.more.onPointer != nil && f.dragsFrom(id, x, y) {
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
@@ -1272,7 +1290,7 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 			if f.scrollsItself(id) {
 				return true, true
 			}
-			if f.follows(id) {
+			if f.follows(id, x, y) {
 				if f.drags(id, x, y, panY) {
 					return true, true
 				}
