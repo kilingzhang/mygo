@@ -240,7 +240,7 @@ func (ls *frameLoops) run(now time.Time) {
 		return
 	}
 	ls.scratch = append(ls.scratch[:0], ls.list...)
-	ls.e.handle(func() {
+	ls.e.handleFrame(func() {
 		for _, l := range ls.scratch {
 			if !l.running || l.resting() {
 				continue

@@ -1273,7 +1273,7 @@ func (e *engine) frame(now time.Time) {
 		// What the frame showed, as sizes (Element.Size) and scroll
 		// places (ScrollState), is written in one batch: what reads
 		// several of them runs once, seeing them all as shown.
-		e.handle(e.afterPresent)
+		e.handleFrame(e.afterPresent)
 	}
 	// The frame frees what was retired, a tidy asked out of sight too:
 	// the window idles as a window that showed all along.

@@ -436,7 +436,10 @@ func (t *Tester) Remakes() []Remake {
 // Release, Key, Type, Resize…) ends with one, so each moves the clock
 // on by 16 ms: a drag of five moves takes 80 ms, which a velocity
 // measured from it reflects.
-func (t *Tester) Frame() { t.frameAt(t.now.Add(refresh)) }
+func (t *Tester) Frame() {
+	t.stateMayHaveChanged()
+	t.frameAt(t.now.Add(refresh))
+}
 
 // refresh is the time between a Tester's frames.
 const refresh = 16 * time.Millisecond
@@ -468,6 +471,7 @@ func (t *Tester) frameAt(at time.Time) {
 // Advance(200 * time.Millisecond). It is the way to wait in tests, which
 // never wait on the wall clock.
 func (t *Tester) Advance(d time.Duration) {
+	t.stateMayHaveChanged()
 	end := t.now.Add(max(d, 0))
 	for {
 		at, ok := t.due()

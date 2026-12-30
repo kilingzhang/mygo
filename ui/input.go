@@ -185,7 +185,17 @@ func (e *engine) shortcutTakes(k KeyEvent) bool {
 
 // handle runs an event handler: untracked, outside any owned scope, its
 // changes batched.
-func handle(fn func()) { reactive.Handle(fn) }
+// What AfterHandlers set runs after it, in its batch.
+func handle(fn func()) {
+	if afterHandlers == nil {
+		reactive.Handle(fn)
+		return
+	}
+	reactive.Handle(func() {
+		fn()
+		afterHandlers()
+	})
+}
 
 // byPosition names a key pressed with a shortcut modifier on a layout
 // that types no US key for it, as Cmd+S on a Cyrillic or Georgian
