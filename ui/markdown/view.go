@@ -102,6 +102,17 @@ type Options struct {
 	// CodeLink, when set, makes code within text a link where it returns
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
+	// Find, when set, finds what in a paragraph's text is more than text: a
+	// chat makes links of the paths and addresses an answer mentions, and
+	// shows #ff8800 with its color. It reads the paragraph as it shows, with
+	// U+FFFC for each character of its links, code and objects, as the
+	// paragraph shows and as it changes, and for all of them once FindRev
+	// changes. Text still being written is read as far as it is.
+	Find func(text string) []Found
+	// FindRev, when set, returns a number that changes when Find would answer
+	// otherwise than before, as when a file it asked for turned out to exist.
+	// The view follows it, as a signal it reads changes.
+	FindRev func() int
 	// Anchor, when set, is the anchor the view scrolls to, with or
 	// without its "#": the block AnchorBlock finds, the heading of that
 	// slug, as Slug makes it, or an HTML anchor (<a id="…"> or
@@ -289,11 +300,13 @@ func boolReader[V ui.BoolValue](v V) func() bool {
 
 // viewState is what a view keeps.
 type viewState struct {
-	c   *ui.Context
-	o   *Options
-	doc *parser.Document
-	ext parser.Extensions
-	th  Theme
+	// findRev is what Options.FindRev said last.
+	findRev int
+	c       *ui.Context
+	o       *Options
+	doc     *parser.Document
+	ext     parser.Extensions
+	th      Theme
 	// worn is what th took of the theme the view shows in (wear).
 	worn worn
 	// gen counts the documents the view showed: their blocks' rows are
@@ -484,7 +497,8 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	st.followResolvers()
 	// The text, whether it streams, and the reveal's ticks: each
 	// changes what shows, which update sets, writing the rows' signals.
-	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get()} }, func(in, _ viewInput) {
+	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get(), o.findRev()} }, func(in, _ viewInput) {
+		st.findRev = in.findRev
 		st.update(in.text, in.streaming)
 	})
 	if o.Anchor != nil {
@@ -539,6 +553,8 @@ type viewInput struct {
 	text      string
 	streaming bool
 	tick      int
+	// findRev is what Options.FindRev says.
+	findRev int
 }
 
 // update shows text, being written while streaming: as much of it as the
@@ -999,7 +1015,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 		st.texts = append(st.texts, textRow{r, j})
 	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && r.para.lines == st.o.PreserveLineBreaks && st.sameResolved(j, &r.para) {
+	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && r.para.lines == st.o.PreserveLineBreaks && r.para.findRev == st.findRev && st.sameResolved(j, &r.para) {
 		return false
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
@@ -1021,6 +1037,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 		sb.resolve = st.o.resolveInline
 	}
 	sb.lines = st.o.PreserveLineBreaks
+	sb.find, sb.findRev = st.o.Find, st.findRev
 	sb.build(&r.para, base)
 	st.syncPieces(r)
 	if r.plain != nil {

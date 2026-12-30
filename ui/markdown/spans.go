@@ -42,6 +42,8 @@ type para struct {
 	// as Options.PreserveLineBreaks says: it builds anew when the option
 	// changes.
 	lines bool
+	// findRev is the Options.FindRev its Find answered at.
+	findRev int
 }
 
 // piece is spans of a paragraph up to end, or the object of one: words
@@ -120,6 +122,15 @@ type spanBuilder struct {
 	// linkIcon the objects at the start of links (Options.LinkIcon).
 	math     func(tex string, size float32) (InlineObject, bool)
 	linkIcon func(dest string, size float32) (InlineObject, bool)
+	// find is Options.Find, scan the text it reads, gathered as the
+	// paragraph is built, found what it found, nil until then, and at how
+	// many runes of that text were added.
+	find  func(text string) []Found
+	scan  strings.Builder
+	found []foundRun
+	at    int
+	// findRev is Options.FindRev.
+	findRev int
 	// note is the label of the reference to a footnote being added,
 	// noteStart its byte offset in the source, and noteLink 1 + the index
 	// of its paraLink once made.
@@ -158,7 +169,7 @@ func (sb *spanBuilder) colorLink(dest string) Color {
 
 // build makes the paragraph of block i, of base style s.
 func (sb *spanBuilder) build(p *para, base spanStyle) {
-	*p = para{resolvers: sb.resolvers, linkColor: sb.linkColor != nil, lines: sb.lines}
+	*p = para{findRev: sb.findRev, resolvers: sb.resolvers, linkColor: sb.linkColor != nil, lines: sb.lines}
 	sb.p = p
 	sb.in = sb.d.Inlines(sb.block)
 	sb.html = sb.html[:0]
@@ -166,6 +177,18 @@ func (sb *spanBuilder) build(p *para, base spanStyle) {
 	sb.cur, sb.curLink = nil, 0
 	sb.codeEnd = 0
 	sb.codeBox = 0
+	sb.at, sb.found = 0, nil
+	sb.scan.Reset()
+	sb.inlines(0, len(sb.in), base)
+	if sb.find == nil || !sb.findIn() {
+		return
+	}
+	// Again, with what it found.
+	p.pieces, p.spans, p.marks, p.links, p.objects, p.runes = nil, nil, nil, nil, nil, 0
+	p.refs, p.resolved, p.colored, p.fading = nil, nil, nil, false
+	sb.html = sb.html[:0]
+	sb.cur, sb.curLink = nil, 0
+	sb.codeEnd, sb.codeBox, sb.at = 0, 0, 0
 	sb.inlines(0, len(sb.in), base)
 }
 
@@ -175,6 +198,34 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle) {
 	if text == "" {
 		return
 	}
+	if sb.find != nil {
+		opaque := s.inLink || s.code || sb.note != ""
+		if sb.found != nil && !opaque {
+			sb.addFound(text, src, end, exact, s)
+			return
+		}
+		sb.scanText(text, opaque)
+	}
+	sb.addFading(text, src, end, exact, s)
+}
+
+// scanText notes text for Options.Find to read, or that something is
+// there which is no text of its own.
+func (sb *spanBuilder) scanText(text string, opaque bool) {
+	n := utf8.RuneCountInString(text)
+	sb.at += n
+	switch {
+	case sb.found != nil:
+	case opaque:
+		sb.scan.WriteString(strings.Repeat(string(opaqueRune), n))
+	default:
+		sb.scan.WriteString(text)
+	}
+}
+
+// addFading adds text as add does, cut where its opacity changes while it
+// is revealed.
+func (sb *spanBuilder) addFading(text string, src, end int, exact bool, s spanStyle) {
 	if sb.fade != nil && exact {
 		// Text revealed at different times fades in on its own: cut it
 		// where its opacity changes.
@@ -690,6 +741,9 @@ func (sb *spanBuilder) mathObject(n *parser.Inline, s spanStyle) bool {
 		return false
 	}
 	sb.addObject(o, n.Start, n.End, s, size)
+	if sb.find != nil {
+		sb.scanText(string(opaqueRune), true)
+	}
 	return true
 }
 
