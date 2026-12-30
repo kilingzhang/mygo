@@ -351,7 +351,7 @@ func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
 }
 
 // TextKey is a key pressed in a text input, as OnTextKey's function sees
-// it, before the input takes it. Text and SetText are valid while the
+// it, before the input takes it. Its methods are valid while the
 // function runs, and panic after.
 type TextKey struct {
 	Key  Key
@@ -383,6 +383,17 @@ func (k TextKey) SetText(s string) {
 	}
 	ed.value.Set(s)
 }
+
+// Selection returns the selection of the input as the key comes, as runes of
+// its text: where it was begun, and the caret.
+func (k TextKey) Selection() (anchor, caret int) {
+	ed := k.valid()
+	return ed.anchor, ed.caret
+}
+
+// SetSelection selects the runes of the text from anchor to caret, as a key
+// that steps the caret over a chip as over one character.
+func (k TextKey) SetSelection(anchor, caret int) { k.valid().setSelection(anchor, caret) }
 
 // typesText reports whether a key types text as it is pressed, which
 // OnTextKey does not see: a character without Cmd or Ctrl.

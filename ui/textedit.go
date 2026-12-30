@@ -177,6 +177,8 @@ type textEdit struct {
 	// set with them, so that apps without ranges link none of it.
 	tr         *textRanges
 	rangeStyle func(ed *textEdit, start, end int, paint bool) (string, *rangePaint)
+	// under paints behind the text (DrawUnder).
+	under func(p *Painter, r Rect)
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -538,11 +540,14 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 	}
 	p := ed.params(s)
 	if ed.rangeStyle != nil {
-		// The weights and padding of the TextRanges.
+		// The fonts, padding, objects and hanging rows of the TextRanges.
 		a, b := ed.edges(k)
 		p.Spans, _ = ed.rangeSpans(a, b, false)
+		if ed.multi && !ed.password && ed.code == nil {
+			p.Indent = -ed.hangOf(k)
+		}
 	}
-	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style && pa.l.Params.Spans == p.Spans && p.Spans == "" {
+	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style && pa.l.Params.Spans == p.Spans && p.Spans == "" && pa.l.Params.Indent == p.Indent {
 		// The same text in the same font: only its lines break again.
 		pa.l = ed.e.text.LayoutFrom(pa.l, p)
 	} else {

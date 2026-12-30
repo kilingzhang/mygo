@@ -329,6 +329,9 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		}
 		return past
 	}
+	if ed.under != nil {
+		ed.under(p, r)
+	}
 	p.Clip(inner, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {

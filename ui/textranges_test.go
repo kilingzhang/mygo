@@ -314,8 +314,8 @@ func TestTextRanges(t *testing.T) {
 }
 
 // TextRanges keep their style while an input method composes in their
-// paragraph: the composition sits unstyled at the caret, and the runs
-// after it move past it.
+// paragraph: the composition sits at the caret, in the weight of the run it is
+// in or goes on from and not in its color, and the runs after it move past it.
 func TestTextRangesWhileComposing(t *testing.T) {
 	red := style.RGB(220, 0, 0)
 	for _, tc := range []struct {
@@ -325,7 +325,7 @@ func TestTextRangesWhileComposing(t *testing.T) {
 		{1, []int{5, 11}},       // hss|i @Scout
 		{3, []int{5, 11}},       // hi ss|@Scout
 		{6, []int{3, 6, 8, 11}}, // hi @Scss|out
-		{9, []int{3, 9}},        // hi @Scoutss|
+		{9, []int{3, 9, 11}},    // hi @Scoutss|
 		{15, []int{3, 9}},       // hi @Scout theress|
 	} {
 		for _, multi := range []bool{true, false} {
@@ -360,6 +360,9 @@ func TestTextRangesWhileComposing(t *testing.T) {
 			}
 			if !slices.Equal(ends, tc.ends) || key == "" {
 				t.Errorf("caret %d, multiline %v: spans end at %v, want %v", tc.caret, multi, ends, tc.ends)
+			}
+			if w := rp.styles[len(ends)-1].Weight; w != 700 {
+				t.Errorf("caret %d: the last span's weight is %d", tc.caret, w)
 			}
 			if n := len(glyphsIn(tt, red)); n != len("@Scout") {
 				t.Errorf("caret %d, multiline %v: %d glyphs red while composing", tc.caret, multi, n)

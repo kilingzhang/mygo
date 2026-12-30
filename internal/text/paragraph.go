@@ -14,7 +14,8 @@ import (
 const softHyphen = '\u00AD'
 
 // breakLines breaks text, a paragraph without newlines, into lines of at
-// most width DIPs (one line when 0), the first indent narrower, and shapes
+// most width DIPs (one line when 0), the first indent narrower, or wider by
+// a negative one, and shapes
 // them with the engine, which breaks at one width. A line that breaks at
 // a soft hyphen ends with a hyphen, for which only Pango leaves room: one
 // that does not fit with it is broken again, narrower by the hyphen.
@@ -36,7 +37,7 @@ func (s *System) breakLines(text []rune, style Style, spans []Span, width, inden
 		return s.breakAll(s, text, style, spans, width, indent, rtl, hy)
 	}
 	pads := padded(spans)
-	if indent <= 0 && hy == nil && !pads {
+	if indent == 0 && hy == nil && !pads {
 		lines := e.shape(text, style, spans, width, rtl, wholeWords)
 		if !slices.ContainsFunc(lines, func(l shapedLine) bool { return strandsPunctuation(text, l) }) {
 			return lines
@@ -44,7 +45,7 @@ func (s *System) breakLines(text []rune, style Style, spans []Span, width, inden
 	}
 	var out []shapedLine
 	for pos := 0; pos < len(text); {
-		limit, first := width, len(out) == 0 && indent > 0
+		limit, first := width, len(out) == 0 && indent != 0
 		if first {
 			limit = max(width-indent, 1)
 		}

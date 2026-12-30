@@ -247,6 +247,15 @@ func TestIndent(t *testing.T) {
 		t.Errorf("paragraphs at %v and %v", l.Lines[0].X, l.Lines[1].X)
 	}
 
+	// Below nothing it hangs the lines after the first.
+	l = s.Layout(Params{Text: "aaa bbb ccc ddd", Style: Style{Size: 10}, Width: 80, Indent: -25})
+	got = got[:0]
+	for i := range l.Lines {
+		got = append(got, lineText(l, i))
+	}
+	if want := []string{"aaa bbb ", "ccc ", "ddd"}; !slices.Equal(got, want) || l.Lines[0].X != 0 || l.Lines[1].X != 25 || l.Lines[2].X != 25 {
+		t.Errorf("hanging lines %q at %v, %v", got, l.Lines[0].X, l.Lines[1].X)
+	}
 	// The system's engine, either way.
 	sys := Shared()
 	long := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 3)

@@ -17,6 +17,24 @@ type TextRange struct {
 	Start, End int
 	Color      style.Color
 	Weight     style.Weight
+	// Font and Size, where they are set, and Italic draw the range in
+	// another font than the input's: a heading larger, code in a
+	// monospaced one.
+	Font   string
+	Size   float32
+	Italic bool
+	// Hidden draws nothing of the range, which takes no room either: the
+	// marks around a word an editor of Markdown shows bold. The caret
+	// still steps over its runes.
+	Hidden bool
+	// ObjectWidth, when positive, leaves the range that much room in DIPs in
+	// all, in place of its runes, ObjectHeight above the baseline and
+	// ObjectDescent below it: for a chip the app draws there (RangeRects).
+	ObjectWidth, ObjectHeight, ObjectDescent float32
+	// Hang starts the rows after the first of each line of the text whose
+	// first rune is in the range that far in, in DIPs, as an item of a list
+	// hangs beside its number.
+	Hang float32
 	// Background fills the range and Radius rounds its corners.
 	Background style.Color
 	Radius     float32
@@ -34,22 +52,45 @@ type TextRange struct {
 	// set where it carries the box of the run before it on.
 	box    int
 	joined bool
+	// room is the part of ObjectWidth that each of its runes takes.
+	room float32
+}
+
+// hiddenSize is the size of the runes of a range that takes no room.
+const hiddenSize = 1e-4
+
+// shapes reports whether the range takes other room than plain text.
+func (r *TextRange) shapes() bool {
+	return r.Weight > 0 || r.PaddingX > 0 || r.Font != "" || r.Size > 0 || r.Italic || r.Hidden || r.room > 0
+}
+
+// span is how the layout takes the range, up to rune end.
+func (r *TextRange) span(end int) text.Span {
+	sp := text.Span{End: end, Family: r.Font, Size: max(r.Size, 0), Weight: int(r.Weight), Italic: r.Italic, PaddingX: max(r.PaddingX, 0)}
+	if r.Hidden {
+		sp.Size = hiddenSize
+	}
+	if r.room > 0 {
+		sp.ObjectWidth, sp.ObjectHeight, sp.ObjectDescent = r.room, r.ObjectHeight, r.ObjectDescent
+	}
+	return sp
 }
 
 func (r TextRange) hasBox() bool {
 	return r.Background.A > 0 || r.PaddingX > 0 || r.BorderWidth > 0 && r.BorderColor.A > 0
 }
 
-// TextRanges styles runs of the input's text: their colors, weights and
+// TextRanges styles runs of the input's text: their colors, fonts and
 // boxes. Ranges may overlap and nest, as the attributes of an attributed
-// string do: where they do, each of Color and Weight is that of the last
+// string do: where they do, each of Color, Weight, Font, Size, Italic,
+// Hidden and the room of an object is that of the last
 // range given that sets it. The box (background, border, radius and
 // padding) comes from the last range with a fill, border or padding, and
 // each range draws its box as one, whatever colors and weights other
 // ranges give its runes, as a CSS inline box with box-decoration-break:
 // slice; ranges side by side draw a box each. A password shows none. An
-// input method's composition shows unstyled between them, or inside a box
-// when it is inside the box's range.
+// input method's composition shows in the font of the range it is in, or
+// goes on from, and in its box when it is inside the box's range.
 //
 // The ranges count runes of the text as it is: given a function, signal
 // or memo, they follow it, as a message field finds its mentions in what
@@ -84,6 +125,8 @@ type textRanges struct {
 	ranges []TextRange
 	// apart says ranges are the runs sortRanges made of them.
 	apart bool
+	// hangs are the ranges with a Hang, sorted by their start.
+	hangs []TextRange
 	merge rangeMerge
 	// paint is what the paragraph painting has of them, reused.
 	paint rangePaint
@@ -116,15 +159,21 @@ func (ed *textEdit) setRanges() {
 		return
 	}
 	tr := ed.tr
-	tr.ranges = tr.ranges[:0]
+	tr.ranges, tr.hangs = tr.ranges[:0], tr.hangs[:0]
 	for _, list := range tr.calls {
 		for _, r := range list {
 			if r.End > r.Start {
 				r.box, r.joined = 0, false
+				r.room = max(r.ObjectWidth, 0) / float32(r.End-r.Start)
+				if r.Hang > 0 {
+					tr.hangs = append(tr.hangs, r)
+				}
+				r.ObjectWidth, r.Hang = 0, 0
 				tr.ranges = append(tr.ranges, r)
 			}
 		}
 	}
+	slices.SortStableFunc(tr.hangs, func(a, b TextRange) int { return a.Start - b.Start })
 	tr.apart = false
 	shaped := false
 	for k := range ed.paras {
@@ -133,7 +182,7 @@ func (ed *textEdit) setRanges() {
 			continue
 		}
 		a, b := ed.edges(k)
-		if key, _ := ed.styleInReach(a, b, false); key != pa.l.Params.Spans {
+		if key, _ := ed.styleInReach(a, b, false); key != pa.l.Params.Spans || -ed.hangOf(k) != pa.l.Params.Indent {
 			pa.ok = false
 			shaped = true
 		}
@@ -145,8 +194,106 @@ func (ed *textEdit) setRanges() {
 	ed.e.mark(ed.id, bits)
 }
 
+// hang returns how far in the rows after the first of the line of the text
+// that starts at rune start do.
+func (tr *textRanges) hang(start int) float32 {
+	i := sort.Search(len(tr.hangs), func(i int) bool { return tr.hangs[i].Start > start })
+	if i == 0 || tr.hangs[i-1].End <= start {
+		return 0
+	}
+	return tr.hangs[i-1].Hang
+}
+
+// hangOf returns the hang of paragraph k, at most half of the area's width, so
+// that an item deep in a narrow area keeps room for its text.
+func (ed *textEdit) hangOf(k int) float32 {
+	at := ed.tr.hang(ed.start(k))
+	if ed.width > 0 {
+		at = min(at, ed.width/2)
+	}
+	return at
+}
+
+// RangeRects returns where runes start to end of the text show, in the
+// area's box, a rectangle as high as its row for each row they take: for a
+// chip an app draws over a range (TextRange.ObjectWidth). There are none for
+// those the area scrolled out of its view. It reads the text as it is laid
+// out by now, so a Draw beside the area has it as the area draws it;
+// TrackLines tells when it may have changed.
+func (t *TextAreaElement) RangeRects(start, end int) []Rect {
+	ed := t.ed
+	if !ed.alive() || ed.width < 0 {
+		return nil
+	}
+	start, end = max(start, 0), min(end, ed.n())
+	if start >= end {
+		return nil
+	}
+	n := ed.e.n(ed.id)
+	left, top, right, bottom := ed.e.style(ed.id).edges()
+	in := Rect{left, top, max(n.w-left-right, 0), max(n.h-top-bottom, 0)}
+	var out []Rect
+	for k := ed.paraOf(start); k <= ed.paraOf(end); k++ {
+		y := top + ed.paraTop(k) - ed.scrollY
+		if y > in.Y+in.H {
+			break
+		}
+		if y+ed.paraTop(k+1)-ed.paraTop(k) < in.Y {
+			continue
+		}
+		a, b := ed.edges(k)
+		from, to := ed.laidRune(k, max(start, a)), ed.laidRune(k, min(end, b))
+		if from >= to {
+			continue
+		}
+		for _, r := range ed.layoutOf(k).Selection(from, to) {
+			at := Rect{left - ed.scrollX + r.X, y + r.Y, r.W, r.H}
+			if in := at.Intersect(in); in.W > 0 && in.H > 0 {
+				out = append(out, at)
+			}
+		}
+	}
+	return out
+}
+
+// LineRect returns where line i of the text shows in the area's box, with all
+// of its rows, also where the area scrolled it out of its view. As RangeRects,
+// it reads the text as it is laid out by now.
+func (t *TextAreaElement) LineRect(i int) Rect {
+	ed := t.ed
+	if !ed.alive() || ed.width < 0 || i < 0 || i >= len(ed.paras) {
+		return Rect{}
+	}
+	n := ed.e.n(ed.id)
+	left, top, right, _ := ed.e.style(ed.id).edges()
+	y := ed.paraTop(i)
+	return Rect{left, top + y - ed.scrollY, max(n.w-left-right, 0), ed.paraTop(i+1) - y}
+}
+
+// DrawUnder has fn paint behind the text of the area and its selection, in the
+// area's box, whenever the area paints: the panels behind lines of code, which
+// go along with them as it scrolls (LineRect). The area does not cut off what
+// fn paints beside it. DrawOver paints over the text.
+func (t *TextAreaElement) DrawUnder(fn func(p *Painter, r Rect)) *TextAreaElement {
+	if t.ed.alive() {
+		t.ed.under = fn
+		t.ed.e.mark(t.ed.id, dirtyPaint)
+	}
+	return t
+}
+
+// laidRune returns where rune i of the text is in the layout of paragraph k,
+// after what an input method composes at the caret before it.
+func (ed *textEdit) laidRune(k, i int) int {
+	at := i - ed.start(k)
+	if ed.composing != "" && k == ed.paraOf(ed.caret) && i > ed.caret {
+		at += utf8.RuneCountInString(ed.composing)
+	}
+	return at
+}
+
 // rangeSpans returns the layout spans of the ranges in runes start up to
-// end of the text, for its weights and padding, and, if paint, how to
+// end of the text, for its fonts, padding and objects, and, if paint, how to
 // paint their colors and boxes: nil without ranges, or for a password.
 func (ed *textEdit) rangeSpans(start, end int, paint bool) (string, *rangePaint) {
 	if ed.rangeStyle == nil || ed.password || ed.code != nil {
@@ -159,12 +306,34 @@ func (ed *textEdit) rangeSpans(start, end int, paint bool) (string, *rangePaint)
 type rangeMerge struct {
 	given          []TextRange
 	points, starts []int
-	all, colors    rangeHeap
-	weights, boxes rangeHeap
+	all, boxes     rangeHeap
+	parts          [len(rangeParts)]rangeHeap
+}
+
+// rangeParts are what a range may set of a run, each on its own.
+var rangeParts = [...]struct {
+	set  func(r *TextRange) bool
+	take func(to, from *TextRange)
+}{
+	{func(r *TextRange) bool { return r.Color.A > 0 }, func(to, from *TextRange) { to.Color = from.Color }},
+	{func(r *TextRange) bool { return r.Weight != 0 }, func(to, from *TextRange) { to.Weight = from.Weight }},
+	{func(r *TextRange) bool { return r.Font != "" }, func(to, from *TextRange) { to.Font = from.Font }},
+	{func(r *TextRange) bool { return r.Size > 0 }, func(to, from *TextRange) { to.Size = from.Size }},
+	{func(r *TextRange) bool { return r.Italic }, func(to, _ *TextRange) { to.Italic = true }},
+	{func(r *TextRange) bool { return r.Hidden }, func(to, _ *TextRange) { to.Hidden = true }},
+	{func(r *TextRange) bool { return r.room > 0 }, func(to, from *TextRange) {
+		to.room, to.ObjectHeight, to.ObjectDescent = from.room, from.ObjectHeight, from.ObjectDescent
+	}},
+}
+
+// alike reports whether r and o style their runes the same.
+func (r TextRange) alike(o TextRange) bool {
+	o.Start, o.End, o.joined = r.Start, r.End, r.joined
+	return r == o
 }
 
 // sortRanges splits the ranges into runs apart, sorted by start, where
-// each of Color, Weight and the box takes the last range setting it, as
+// each of rangeParts and the box takes the last range setting it, as
 // TextRanges says. It takes O(n log n) for n ranges: a sweep over their
 // ends, with the ranges covering it on heaps by the order they were given
 // in.
@@ -179,19 +348,20 @@ func (tr *textRanges) sortRanges() {
 	slices.Sort(points)
 	points = slices.Compact(points)
 	slices.SortFunc(starts, func(a, b int) int { return given[a].Start - given[b].Start })
-	m.all, m.colors, m.weights = m.all[:0], m.colors[:0], m.weights[:0]
-	m.boxes = m.boxes[:0]
+	m.all, m.boxes = m.all[:0], m.boxes[:0]
+	for i := range m.parts {
+		m.parts[i] = m.parts[i][:0]
+	}
 	out, next := tr.ranges[:0], 0
 	for k := 0; k+1 < len(points); k++ {
 		from, to := points[k], points[k+1]
 		for ; next < len(starts) && given[starts[next]].Start <= from; next++ {
 			i := starts[next]
 			m.all.push(i)
-			if given[i].Color.A > 0 {
-				m.colors.push(i)
-			}
-			if given[i].Weight != 0 {
-				m.weights.push(i)
+			for p := range rangeParts {
+				if rangeParts[p].set(&given[i]) {
+					m.parts[p].push(i)
+				}
 			}
 			if given[i].hasBox() {
 				m.boxes.push(i)
@@ -201,11 +371,10 @@ func (tr *textRanges) sortRanges() {
 			continue // between ranges
 		}
 		r := TextRange{Start: from, End: to}
-		if i, ok := m.colors.top(given, from); ok {
-			r.Color = given[i].Color
-		}
-		if i, ok := m.weights.top(given, from); ok {
-			r.Weight = given[i].Weight
+		for p := range rangeParts {
+			if i, ok := m.parts[p].top(given, from); ok {
+				rangeParts[p].take(&r, &given[i])
+			}
 		}
 		if i, ok := m.boxes.top(given, from); ok {
 			b := given[i]
@@ -214,7 +383,7 @@ func (tr *textRanges) sortRanges() {
 			r.box = i + 1
 		}
 		if n := len(out); n > 0 && out[n-1].End == from && out[n-1].box == r.box {
-			if prev := &out[n-1]; prev.Color == r.Color && prev.Weight == r.Weight {
+			if prev := &out[n-1]; prev.alike(r) {
 				prev.End = to // a run as one, as an attributed string's
 				continue
 			}
@@ -305,9 +474,9 @@ func (ed *textEdit) styleInReach(start, end int, paint bool) (string, *rangePain
 
 // styleRanges builds the layout spans of ranges, runs sorted and apart, in
 // runes start up to end of the text and, if paint, how to paint them. Only
-// weights and padding need layout spans. An input method's composition at
-// the caret, between start and end, sits unstyled between the runs, and
-// those after it move past it.
+// what takes other room needs layout spans. An input method's composition at
+// the caret, between start and end, sits between the runs, in the font of
+// the one it goes on from, and those after it move past it.
 func (ed *textEdit) styleRanges(ranges []TextRange, start, end int, paint bool) (string, *rangePaint) {
 	tr := ed.tr
 	reach := len(ranges)
@@ -318,7 +487,7 @@ func (ed *textEdit) styleRanges(ranges []TextRange, start, end int, paint bool) 
 				reach = i
 				break
 			}
-			shapes = shapes || (r.Weight > 0 || r.PaddingX > 0) && max(r.Start, start) < min(r.End, end)
+			shapes = shapes || r.shapes() && max(r.Start, start) < min(r.End, end)
 		}
 		if !shapes {
 			return "", nil
@@ -354,7 +523,7 @@ func (ed *textEdit) styleRanges(ranges []TextRange, start, end int, paint bool) 
 				runs = append(runs, TextRange{})
 			}
 		}
-		st := text.Span{End: to, Weight: int(r.Weight), PaddingX: max(r.PaddingX, 0)}
+		st := r.span(to)
 		if r.box != 0 {
 			st.Slice, st.OpenStart, st.OpenEnd = true, openStart, openEnd
 		}
@@ -379,18 +548,22 @@ func (ed *textEdit) styleRanges(ranges []TextRange, start, end int, paint bool) 
 		openEnd := to < r.End || k+1 < len(ranges) && ranges[k+1].joined && ranges[k+1].Start == r.End
 		if from < caret && caret < to {
 			add(local(from, true), local(caret, false), r, openStart, true)
-			if r.box != 0 {
-				// A composition inside a box is in it, unstyled otherwise.
-				in := TextRange{Background: r.Background, Radius: r.Radius, PaddingX: r.PaddingX,
-					BorderWidth: r.BorderWidth, BorderColor: r.BorderColor, box: r.box}
+			if r.box != 0 || r.composes() {
+				// A composition inside a box is in it.
+				in := r.composed()
+				in.Background, in.Radius, in.PaddingX = r.Background, r.Radius, r.PaddingX
+				in.BorderWidth, in.BorderColor, in.box = r.BorderWidth, r.BorderColor, r.box
 				add(local(caret, false), local(caret, true), in, true, true)
 			}
 			add(local(caret, true), local(to, false), r, true, openEnd)
 		} else {
 			add(local(from, true), local(to, false), r, openStart, openEnd)
+			if to == caret && r.composes() {
+				add(at, at+n, r.composed(), false, false)
+			}
 		}
-		shapes = shapes || r.Weight > 0 || r.PaddingX > 0
-		paints = paints || r.Color.A > 0 || r.hasBox()
+		shapes = shapes || r.shapes()
+		paints = paints || r.Color.A > 0 || r.Hidden || r.hasBox()
 	}
 	key := ""
 	if shapes {
@@ -406,6 +579,17 @@ func (ed *textEdit) styleRanges(ranges []TextRange, start, end int, paint bool) 
 	return key, &tr.paint
 }
 
+// composes reports whether what an input method composes in the range, or
+// right after it, shows in its font, as what is typed there will.
+func (r *TextRange) composes() bool {
+	return (r.Weight > 0 || r.Font != "" || r.Size > 0 || r.Italic) && !r.Hidden && r.room == 0
+}
+
+// composed is how that shows.
+func (r *TextRange) composed() TextRange {
+	return TextRange{Weight: r.Weight, Font: r.Font, Size: r.Size, Italic: r.Italic}
+}
+
 // at returns the run holding rune r of the layout, -1 for none.
 func (rp *rangePaint) at(r int) int {
 	k := sort.Search(len(rp.styles), func(i int) bool { return rp.styles[i].End > r })
@@ -417,7 +601,9 @@ func (rp *rangePaint) at(r int) int {
 
 // color returns the color of the glyph of rune r, if its run has one.
 func (rp *rangePaint) color(r int) (style.Color, bool) {
-	if k := rp.at(r); k >= 0 && rp.runs[k].Color.A > 0 {
+	if k := rp.at(r); k >= 0 && rp.runs[k].Hidden {
+		return style.Color{}, true
+	} else if k >= 0 && rp.runs[k].Color.A > 0 {
 		return rp.runs[k].Color, true
 	}
 	return style.Color{}, false

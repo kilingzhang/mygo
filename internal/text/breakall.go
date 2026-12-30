@@ -67,7 +67,7 @@ func (s *System) breakAllLines(text []rune, style Style, spans []Span, width, in
 			reshapeLine := mixedBiDi || joining
 			for start := whole.start; start < whole.end; {
 				limit := width
-				if len(b.out) == 0 && indent > 0 {
+				if len(b.out) == 0 && indent != 0 {
 					limit = max(width-indent, 1)
 				}
 				// Tabs advance to stops from their line's start: only reshape

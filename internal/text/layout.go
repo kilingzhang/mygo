@@ -149,8 +149,9 @@ type Params struct {
 	BreakAll bool
 	// Indent moves the first line of the text this many DIPs from the
 	// start of its paragraph's direction, the left or the right, and
-	// wraps it that much narrower, as CSS's text-indent; 0 or less is
-	// none. The lines after a newline are not indented.
+	// wraps it that much narrower, as CSS's text-indent. The lines after a
+	// newline are not indented. A negative one moves and narrows every line
+	// but the first instead, as an item of a list hangs beside its number.
 	Indent float32
 	// Justify stretches every line that Width wraps to Width, the
 	// whitespace ending it left out, by widening the spaces between its
@@ -1573,7 +1574,7 @@ type heightMeasurer interface {
 // whole-line shaping without allocating lines or glyph slices. Returns (0, false)
 // when full LayoutFrom is needed.
 func (s *System) MeasureHeight(l *Layout, p Params) (float32, bool) {
-	if l == nil || p.Width <= 0 || p.NoWrap || p.MaxLines > 0 || p.Balance || p.Pretty || p.BreakAll || p.Indent > 0 || p.Spans != "" || p.After != "" ||
+	if l == nil || p.Width <= 0 || p.NoWrap || p.MaxLines > 0 || p.Balance || p.Pretty || p.BreakAll || p.Indent != 0 || p.Spans != "" || p.After != "" ||
 		p.TrimStart || p.TrimEnd {
 		return 0, false
 	}
@@ -1763,17 +1764,24 @@ func realign(n, l *Layout) int {
 	return bytes
 }
 
+// indentOf returns how far from the start of its direction the first line of
+// the text starts, or those after it.
+func (p *Params) indentOf(first bool) float32 {
+	if first {
+		return max(p.Indent, 0)
+	}
+	return max(-p.Indent, 0)
+}
+
 // alignedAt returns how far right of its box's left line i of l is, laid
 // out with p in a box as wide as box, as layout aligns it.
 func alignedAt(l *Layout, i int, p Params, box float32) float32 {
 	line := &l.Lines[i]
 	lo, hi := float32(0), box
-	if indent := max(p.Indent, 0); i == 0 {
-		if line.RTL {
-			hi -= indent
-		} else {
-			lo += indent
-		}
+	if indent := p.indentOf(i == 0); line.RTL {
+		hi -= indent
+	} else {
+		lo += indent
 	}
 	align := p.Align
 	if line.RTL {
@@ -2298,12 +2306,8 @@ func (s *System) populateLayoutOnce(l *Layout, p Params, spans []Span, runes []r
 		}
 		start = end + 1
 	}
-	indent := max(p.Indent, 0)
 	for i, line := range l.Lines {
-		if i == 0 {
-			line.Width += indent
-		}
-		l.Width = max(l.Width, line.Width)
+		l.Width = max(l.Width, line.Width+p.indentOf(i == 0))
 	}
 	l.Height = y
 	if (p.TrimStart || p.TrimEnd) && s.trim != nil && len(l.Lines) > 0 {
@@ -2319,12 +2323,10 @@ func (s *System) populateLayoutOnce(l *Layout, p Params, spans []Span, runes []r
 	for i := range l.Lines {
 		line := &l.Lines[i]
 		lo, hi := float32(0), box
-		if i == 0 {
-			if line.RTL {
-				hi -= indent
-			} else {
-				lo += indent
-			}
+		if indent := p.indentOf(i == 0); line.RTL {
+			hi -= indent
+		} else {
+			lo += indent
 		}
 		align := p.Align
 		if line.RTL {
@@ -2364,10 +2366,7 @@ func (s *System) populateLayoutOnce(l *Layout, p Params, spans []Span, runes []r
 		// The lines stretched are as wide as the width, or wider by the
 		// whitespace they keep.
 		for i, line := range l.Lines {
-			if i == 0 {
-				line.Width += indent
-			}
-			l.Width = max(l.Width, line.Width)
+			l.Width = max(l.Width, line.Width+p.indentOf(i == 0))
 		}
 	}
 	l.faces = uint32(s.faces)
@@ -2462,14 +2461,20 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 		hy = &hyphens{e: s.engine(), style: p.Style, spans: spans}
 	}
 	var shaped []shapedLine
+	// The lines are as wide as those after the first, which is indent
+	// narrower, or wider by a negative one.
+	hang := p.indentOf(false)
 	indent := float32(0)
 	if start == 0 {
-		indent = max(p.Indent, 0)
+		indent = p.indentOf(true) - hang
 	}
 	// hyText is the text hy places the hyphens of soft hyphens in: with
 	// after, whose lines break before it.
 	hyText := text
 	width := max(p.Width, 0)
+	if width > 0 && hang > 0 {
+		width = max(width-hang, 1)
+	}
 	if p.NoWrap {
 		width = 0
 	}
@@ -2512,7 +2517,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	if maxLines > 0 {
 		overflows := len(shaped) > maxLines || len(shaped) == maxLines && continues
 		if !overflows && len(shaped) == maxLines && p.Width > 0 && !p.NoWrap {
-			limit := p.Width
+			limit := p.Width - hang
 			if shaped[maxLines-1].start == 0 {
 				limit -= indent
 			}
@@ -2521,7 +2526,10 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 		}
 		if overflows {
 			from, width := shaped[maxLines-1].start, p.Width
-			if from == 0 && width > 0 {
+			if width > 0 {
+				width -= hang
+			}
+			if from == 0 && p.Width > 0 {
 				// The first line, beside its indent.
 				width -= indent
 			}
