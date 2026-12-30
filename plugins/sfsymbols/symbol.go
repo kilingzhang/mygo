@@ -31,7 +31,8 @@ type symbol struct {
 }
 
 // Symbol shows the SF Symbol named name, as SwiftUI's
-// Image(systemName:): at the theme's font size and in its text color,
+// Image(systemName:): at the theme's font size and in the color of the text
+// around it, which its style, or the hover or press of a group, may set,
 // drawn sharp at the display's scale, and named for assistive technology.
 //
 //	sfsymbols.Symbol("gearshape")
@@ -46,7 +47,7 @@ type symbol struct {
 // capital letters of the theme's font at its size.
 func Symbol(name string) SymbolElement {
 	c := ui.Current()
-	s := &symbol{name: name, color: style.Palette.Text}
+	s := &symbol{name: name}
 	e := SymbolElement{Element: ui.Box().Role(ui.RoleImage).Label(name), s: s}
 	e.Draw(s.paint)
 	e.Children(func() {
@@ -95,7 +96,7 @@ func (e SymbolElement) fit(size float32) {
 	e.Baseline((size + capHeight) / 2)
 }
 
-// Color draws the symbol in col rather than the theme's text color, as
+// Color draws the symbol in col rather than the text color around it, as
 // SwiftUI's foregroundStyle: a color of style.Palette follows the theme.
 func (e SymbolElement) Color(col style.Color) SymbolElement {
 	if e.s != nil {
@@ -159,7 +160,11 @@ func (s *symbol) paint(p *ui.Painter, r ui.Rect) {
 	o := Options{Natural: s.natural, Weight: s.weight}
 	// The bitmap is tinted in the color as the theme shows it: a change
 	// of the theme paints it again, in the new one's.
-	col := p.Theme().Resolve(s.color)
+	shown := s.color
+	if !shown.IsSet() {
+		shown = p.TextColor()
+	}
+	col := p.Theme().Resolve(shown)
 	if s.fill {
 		if src, ok := Image(s.name+".fill", px, col, o); ok {
 			p.Image(src, box, ui.Contain)
@@ -171,6 +176,6 @@ func (s *symbol) paint(p *ui.Painter, r ui.Rect) {
 		return
 	}
 	if s.fallback != nil {
-		p.Icon(s.fallback, box, s.color)
+		p.Icon(s.fallback, box, shown)
 	}
 }

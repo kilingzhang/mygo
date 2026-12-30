@@ -174,3 +174,32 @@ func TestSymbolFollowsFontSize(t *testing.T) {
 		t.Errorf("untracked reads: %v", u)
 	}
 }
+
+// TestSymbolFollowsTextColor checks that a symbol without a color of its own
+// draws in the color of the text around it, and follows it as a hovered group
+// changes it.
+func TestSymbolFollowsTextColor(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	tt := ui.NewTester(func() {
+		ui.Box().Group().Style(style.Width(40), style.Height(40), style.TextColor(red)).Children(func() {
+			Symbol("no.such.symbol").Size(40).Fallback(square)
+			ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.GroupHover(style.TextColor(blue))).Children(func() {
+				Symbol("nor.this.one").Size(40).Fallback(square)
+			})
+		})
+	}, 80, 40)
+	at := func(x int) style.Color {
+		img := tt.Image()
+		s := img.Rect.Dx() / 80
+		p := img.RGBAAt(x*s, 20*s)
+		return style.RGB(p.R, p.G, p.B)
+	}
+	tt.MoveTo(ui.Point{X: 100, Y: 100})
+	if a, b := at(20), at(60); a != red || b != red {
+		t.Fatalf("they draw in %v and %v, want the red around them", a, b)
+	}
+	tt.MoveTo(ui.Point{X: 20, Y: 20})
+	if a, b := at(20), at(60); a != red || b != blue {
+		t.Fatalf("with the group hovered they draw in %v and %v, want red and blue", a, b)
+	}
+}

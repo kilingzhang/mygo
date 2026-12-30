@@ -302,6 +302,16 @@ func (p *Painter) Pressed() bool {
 	return p.e.pressed != 0 && p.e.within(p.e.pressed, p.id)
 }
 
+// TextColor returns the color of the text of the element being painted:
+// its TextColor, or the one it inherits, as its states and its transition
+// show it now. What draws in it, as an icon, follows it as a text does.
+func (p *Painter) TextColor() style.Color {
+	if p.id == 0 {
+		return p.e.theme.Resolve(style.Palette.Text)
+	}
+	return p.e.textStyleOf(p.id).color
+}
+
 // PressedAt reports whether the element, or something inside it, is pressed,
 // and where the pointer pressed it in DIPs from the element's top-left
 // corner. It remains fixed while the pointer moves. The press reaches
