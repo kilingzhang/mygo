@@ -14,7 +14,10 @@ import (
 // fill, and the widths of its cells' text, by the cells' rows.
 type tableState struct {
 	widths *ui.Signal[[]float32]
-	cells  map[*blockRow]cellWidth
+	// natural are the widths without Theme.TableMaxColumn, for tables that
+	// take theirs from the view.
+	natural *ui.Signal[[]float32]
+	cells   map[*blockRow]cellWidth
 	// buf is where a sync measures the widths.
 	buf   []float32
 	base  spanStyle
@@ -37,7 +40,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	b := d.Block(j)
 	ts := r.tab
 	if ts == nil {
-		ts = &tableState{widths: ui.NewSignalFunc[[]float32](nil, slices.Equal), cells: map[*blockRow]cellWidth{}}
+		ts = &tableState{widths: ui.NewSignalFunc[[]float32](nil, slices.Equal), natural: ui.NewSignalFunc[[]float32](nil, slices.Equal), cells: map[*blockRow]cellWidth{}}
 		r.tab = ts
 	}
 	cols := len(b.Align)
@@ -47,10 +50,15 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	// columns' only as they change.
 	widths := slices.Grow(ts.buf[:0], cols)[:cols]
 	clear(widths)
+	var natural []float32
+	if th.fits() {
+		natural = make([]float32, cols)
+	}
 	// A table that ends the document stays open once written.
 	writing := b.Open && d.Streaming()
 	if writing {
 		copy(widths, ts.widths.Peek())
+		copy(natural, ts.natural.Peek())
 	}
 	ts.buf = widths
 	rows := st.kidsOf(r)
@@ -115,6 +123,9 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 			}
 			k := cells.n
 			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
+			if natural != nil {
+				natural[k] = max(natural[k], cw.width+2*padX+1)
+			}
 			cells.add(cr)
 		}
 		if keep != 0 {
@@ -148,6 +159,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	if !slices.Equal(widths, ts.widths.Peek()) {
 		ts.widths.Set(slices.Clone(widths))
 	}
+	ts.natural.Set(natural)
 }
 
 // measure returns the width of paragraph p in base style s, on one line.
@@ -185,12 +197,25 @@ func (r columnRule) PaintMaterial(p *ui.Painter, b ui.Rect, _ [4]float32) {
 // table makes a table: rows of cells as wide as their columns, scrolling
 // sideways when wider than the view.
 func (st *viewState) table(r *blockRow) {
+	if st.th.fits() {
+		st.fitTable(r, func(columns ui.Reader[[]float32]) ui.Element { return st.tableRows(r, columns) })
+		return
+	}
+	st.tableRows(r, r.tab.widths)
+}
+
+// tableRows makes the rows of a table in columns of the widths given,
+// scrolling sideways where they are wider than the table shows.
+func (st *viewState) tableRows(r *blockRow, columns ui.Reader[[]float32]) ui.Element {
 	th := &st.th
-	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
-	ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
-		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
+	radius := th.TableRadius
+	if radius <= 0 {
+		radius = th.em(0.3)
+	}
+	return ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
+		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(radius), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
 		grid.Children(func() {
 			ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 				header := row.key.header
@@ -218,7 +243,7 @@ func (st *viewState) table(r *blockRow) {
 						box := ui.Column().Role(role).Style(style.Dynamic(func() style.Attr {
 							k := cell.number.Get()
 							s := style.Of(style.Padding(padY, padX), style.NoShrink(true))
-							if w := ts.widths.Get(); k < len(w) {
+							if w := columns.Get(); k < len(w) {
 								s = style.Of(s, style.Width(w[k]))
 							}
 							return s

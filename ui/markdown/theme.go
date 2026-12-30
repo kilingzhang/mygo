@@ -3,6 +3,7 @@ package markdown
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/syntax"
 )
 
@@ -61,6 +62,11 @@ type Theme struct {
 	// BlockSpacing is the space between blocks, in ems: 0.75. ItemSpacing
 	// is that between the items of a tight list: 0.25.
 	BlockSpacing, ItemSpacing float32
+	// FigureSpacing is the room above and below what stands apart from
+	// running text (code blocks, tables, quotes, alerts, displayed math and,
+	// with a third more, thematic breaks), in ems: BlockSpacing when zero.
+	// What follows a heading keeps the heading's Bottom.
+	FigureSpacing float32
 	// Headings are the styles of headings of levels 1 to 6.
 	Headings [6]HeadingStyle
 	// ListIndent is how far list items are from their list's edge, their
@@ -75,6 +81,9 @@ type Theme struct {
 	// Note, Tip, Important, Warning and Caution, GitHub's colors by
 	// default, in light or dark as the window theme is.
 	Alerts [5]Color
+	// AlertFill, when above zero, draws an alert as a rounded panel tinted
+	// with its color at this opacity, instead of with a bar at its side.
+	AlertFill float32
 
 	// Rule colors thematic breaks and the rules of headings.
 	Rule Color
@@ -95,6 +104,18 @@ type Theme struct {
 	TableBorder, TableHeader, TableStripe Color
 	TableCellPadding                      [2]float32
 	TableMaxColumn                        float32
+	// TableRadius is the outer corner radius in DIPs (0.3em when zero).
+	// TableFillWidth stretches tables to the view's width, and narrows the
+	// widest columns of one a little wider than it. In a view narrower than
+	// 520 DIPs the columns share the width by how much text they hold, past
+	// TableMaxColumn, and the table scrolls only when they cannot.
+	// TableBleed is how far, in DIPs, a table in no other block and wider
+	// than the view may spread past each of its sides before it scrolls,
+	// into room the app leaves empty there. Its wrapping columns widen into
+	// that room too, up to twice TableMaxColumn.
+	TableRadius    float32
+	TableFillWidth bool
+	TableBleed     float32
 
 	// Mark is the background of text marked with <mark>.
 	Mark Color
@@ -306,6 +327,34 @@ func resolve(th *Theme, def *Theme) Theme {
 	c(&out.Mark, def.Mark)
 	c(&out.Checkbox, def.Checkbox)
 	return out
+}
+
+// Gap returns the space the view puts between prev and next, blocks that
+// follow each other outside a tight list, in ems of FontSize. Apps that lay
+// out parts of a document in views of their own space them alike with it.
+func (th *Theme) Gap(prev, next *parser.Block) float32 {
+	gap := th.BlockSpacing
+	switch {
+	case prev.Kind == parser.Heading:
+		gap = th.Headings[prev.Level-1].Bottom
+	case next.Kind == parser.ThematicBreak || prev.Kind == parser.ThematicBreak:
+		gap = max(gap, th.FigureSpacing*4/3)
+	case figure(next.Kind) || figure(prev.Kind):
+		gap = max(gap, th.FigureSpacing)
+	}
+	if next.Kind == parser.Heading {
+		gap = max(gap, th.Headings[next.Level-1].Top)
+	}
+	return gap
+}
+
+// figure reports whether blocks of kind stand apart from running text.
+func figure(kind parser.Kind) bool {
+	switch kind {
+	case parser.CodeBlock, parser.Table, parser.Quote, parser.MathBlock:
+		return true
+	}
+	return false
 }
 
 // em returns v ems in DIPs.

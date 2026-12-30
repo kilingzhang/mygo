@@ -302,6 +302,8 @@ func boolReader[V ui.BoolValue](v V) func() bool {
 type viewState struct {
 	// findRev is what Options.FindRev said last.
 	findRev int
+	// noteWidth is the room of the footnotes' numbers.
+	noteWidth ui.Signal[float32]
 	c       *ui.Context
 	o       *Options
 	doc     *parser.Document
@@ -831,7 +833,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 	th := &st.th
 	kids := st.kidsOf(r)
 	first, fmHidden := true, false
-	prevHeading := 0
+	prev := 0
 	for j := parent + 1; j < d.Block(parent).Next; j = d.Block(j).Next {
 		if !st.shows(j) {
 			continue
@@ -839,15 +841,13 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 		b := d.Block(j)
 		top := float32(0)
 		if !first {
-			top = th.em(th.BlockSpacing)
-			if tight {
+			before := d.Block(prev)
+			top = th.em(th.Gap(before, b))
+			if tight && before.Kind != parser.Heading {
 				top = th.em(th.ItemSpacing)
-			}
-			if prevHeading > 0 {
-				top = th.em(th.Headings[prevHeading-1].Bottom)
-			}
-			if b.Kind == parser.Heading {
-				top = max(top, th.em(th.Headings[b.Level-1].Top))
+				if b.Kind == parser.Heading {
+					top = max(top, th.em(th.Headings[b.Level-1].Top))
+				}
 			}
 		}
 		if fmHidden {
@@ -856,11 +856,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 		row := st.setLook(r, st.rowOf(r, j), blockLook{top, st.alphaOf(j)})
 		st.syncRow(row, j, tight, base)
 		kids.add(row)
-		prevHeading = 0
-		if b.Kind == parser.Heading {
-			prevHeading = b.Level
-		}
-		first = false
+		prev, first = j, false
 		if b.Kind == parser.Frontmatter && st.o.frontmatter == nil {
 			// Shown only if Block makes it.
 			fmHidden = true
@@ -1810,9 +1806,17 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 	th := &st.th
 	a := r.key.alert
 	color := th.Alerts[a-1]
-	ui.Row().Style(style.Align(style.Stretch)).Children(func() {
-		ui.Box().Style(style.Width(th.QuoteBarWidth), style.Background(color), style.NoShrink(true))
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, th.em(0.85))).Children(func() {
+	quote := ui.Row().Style(style.Align(style.Stretch))
+	inset := th.em(0.85)
+	if th.AlertFill > 0 {
+		quote.Style(style.AlignSelf(style.Stretch), style.Background(color.Alpha(th.AlertFill)), style.Radius(th.CodeBlockRadius), style.Padding(th.em(0.7), th.em(0.95)))
+		inset = 0
+	}
+	quote.Children(func() {
+		if th.AlertFill <= 0 {
+			ui.Box().Style(style.Width(th.QuoteBarWidth), style.Background(color), style.NoShrink(true))
+		}
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, inset)).Children(func() {
 			ui.Row().Style(style.Align(style.Center), style.Gap(th.em(0.5)), style.TextColor(color),
 				style.Padding(0, 0, th.em(th.ItemSpacing*2), 0)).Children(func() {
 				if icon := alertIcon(a); icon != nil {
@@ -1882,7 +1886,7 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 	st.setKids(r, &items)
 	if b.Ordered {
 		last := b.Number + max(0, items.n-1)
-		l := st.c.ShapeText(itoa(last)+string(b.Marker), style.Of(style.Font(th.Font), style.FontSize(th.FontSize)), 0)
+		l := st.c.ShapeText(itoa(last)+string(b.Marker), style.Of(style.Font(th.Font), style.FontSize(th.FontSize), numberStyle), 0)
 		r.width.Set(max(th.em(th.ListIndent), l.Width+th.em(0.5)))
 	}
 }
@@ -1932,6 +1936,10 @@ func (st *viewState) list(c *ui.Context, r *blockRow) {
 	})
 }
 
+// numberStyle sets numbers of a list in figures as wide as one another, so
+// that "10." takes no more room than "12.".
+var numberStyle = style.FontFeatures("tnum")
+
 // marker makes the marker of an item: a bullet, its number, or its check
 // box.
 func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, depth int) {
@@ -1951,7 +1959,7 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 	}
 	number := func(n any) {
 		ui.Textf("%d%c", n, marker).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.TextColor(th.Muted), style.Width(list.width.Get()-th.em(0.4)), style.TextAlign(style.End))
+			return style.Of(style.TextColor(th.Muted), style.Width(list.width.Get()-th.em(0.4)), style.TextAlign(style.End), numberStyle, style.SingleLine(true))
 		}))
 	}
 	if item.fixed {
@@ -2080,6 +2088,9 @@ func (st *viewState) syncFootnotes() {
 		rows.add(row)
 	}
 	st.setKids(r, &rows)
+	th := &st.th
+	last := st.c.ShapeText(itoa(len(st.notes))+".", style.Of(style.Font(th.Font), style.FontSize(th.em(0.875)), numberStyle), 0)
+	st.noteWidth.Set(max(th.em(1.6), last.Width+th.em(0.5)))
 }
 
 // footnote makes a footnote: its number (and return link when opened
@@ -2087,8 +2098,8 @@ func (st *viewState) syncFootnotes() {
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
 	r.el = ui.Row().Style(style.Align(style.Start), style.Padding(th.em(0.25), 0, 0, 0)).Children(func() {
-		ui.Column().Style(style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable().Children(func() {
-			ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)))
+		ui.Column().Style(style.Width(func() style.Length { return style.Length(st.noteWidth.Get()) }), style.NoShrink(true)).Unselectable().Children(func() {
+			ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)), numberStyle, style.SingleLine(true))
 			ui.Show(func() bool { return st.noteReturn != nil && st.noteReturn.Get() == r }, func() {
 				label := l10n.In(c.Locale()).FootnoteBack()
 				link := ui.Link("↩", "").Label(label).Tooltip(label).
