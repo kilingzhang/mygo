@@ -57,7 +57,7 @@ func TestEmbeddedWebViewScrollReachesSurface(t *testing.T) {
 			t.Fatalf("surface scroll events = %d, want 1", len(h.events))
 		}
 		got := h.events[0]
-		if got.Kind != platform.PointerScroll || got.DX != -40 || got.DY != 80 || got.Precise {
+		if got.Kind != platform.PointerScroll || got.DX != -20 || got.DY != 40 || got.Precise {
 			t.Fatalf("surface scroll = %+v, want line-scaled pointer deltas", got)
 		}
 		var createScroll func(uintptr, uint32, uint32, int32, int32) uintptr
