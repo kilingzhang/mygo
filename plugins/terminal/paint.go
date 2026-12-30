@@ -176,6 +176,13 @@ func (v *view) paint(p *ui.Painter, r ui.Rect) {
 	all := prev == nil || rs.Dirty() == vt.Full
 	v.colors, v.contrast, v.cursor = colors, contrast, rs.Cursor()
 	v.updateRows(rs, prev, all, cols, rows)
+	// A match ends on the first cell of its last character. Now that the
+	// rows are up to date, include the second cell of a wide character.
+	for i, m := range v.matches {
+		if m.x1+1 < cols && v.wideAt(m.y, m.x1) {
+			v.matches[i].x1++
+		}
+	}
 	rs.Clean()
 	v.draw(p, r)
 }
