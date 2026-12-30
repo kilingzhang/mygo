@@ -32,6 +32,9 @@ type ownerExtra struct {
 	// links holds contiguous link slabs for a top-level root owner, nil on
 	// non-root owners.
 	links *linkPool
+	// shared is what Provide hands to what the owner owns, key telling
+	// what for.
+	key, shared any
 }
 
 // Owner is what memos, effects and other owners belong to: a component, a
@@ -102,7 +105,7 @@ func (o *Owner) linkPool() *linkPool {
 }
 
 func (o *Owner) trimExtra() {
-	if x := o.extra; x != nil && x.bound == nil && len(x.cleanups) == 0 && x.out == nil && x.outSig == nil && x.links == nil {
+	if x := o.extra; x != nil && x.bound == nil && len(x.cleanups) == 0 && x.out == nil && x.outSig == nil && x.links == nil && x.key == nil {
 		o.extra = nil
 	}
 }
@@ -221,6 +224,32 @@ func NewOwner() *Owner {
 	o := &Owner{}
 	InitOwner(o)
 	return o
+}
+
+// Provide runs fn, and has Provided(key) return v to what fn makes, then and
+// later.
+func Provide(key, v any, fn func()) {
+	o := NewOwner()
+	x := o.getExtra()
+	x.key, x.shared = key, v
+	o.Run(fn)
+}
+
+// Provided returns what the innermost Provide of key around what is being made
+// or run gave it, and whether there is one.
+func Provided(key any) (v any, ok bool) {
+	o := rt.owner
+	if o == nil && rt.ownerNode != nil {
+		if o = rt.ownerNode.inner; o == nil {
+			o = rt.ownerNode.owner
+		}
+	}
+	for ; o != nil; o = o.up {
+		if x := o.extra; x != nil && x.key == key {
+			return x.shared, true
+		}
+	}
+	return nil, false
 }
 
 // InitRoot initializes an embedded Owner in place belonging to none, as
