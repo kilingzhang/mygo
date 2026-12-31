@@ -229,6 +229,7 @@ func (st *viewState) tableRows(r *blockRow, columns ui.Reader[[]float32]) ui.Ele
 					}
 					return s
 				}))
+				row.el = el
 				el.Draw(func(p *ui.Painter, b ui.Rect) {
 					if row.number.Peek() > 0 {
 						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 1}, border, 0)
@@ -269,6 +270,28 @@ func (st *viewState) tableRows(r *blockRow, columns ui.Reader[[]float32]) ui.Ele
 			})
 		})
 	})
+}
+
+// TableRows returns where the rows of the table that is block i of the
+// document are, its header first, as Element.LayoutBounds has it: for what
+// goes on beside a table longer than the screen, as loading what its rows
+// in view show. It is nil before the table was laid out.
+func (v *ViewElement) TableRows(i int) []ui.Rect {
+	table := v.st.rowOfBlock(v.st.root, i)
+	if table == nil || table.key.kind != parser.Table {
+		return nil
+	}
+	rows := table.kidRows()
+	at := make([]ui.Rect, len(rows))
+	for k, row := range rows {
+		if !row.el.Valid() {
+			return nil
+		}
+		if at[k] = row.el.LayoutBounds(); at[k].H <= 0 {
+			return nil
+		}
+	}
+	return at
 }
 
 // spansText returns the text of spans.

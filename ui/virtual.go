@@ -828,9 +828,28 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 		v.show(i, align)
 		return
 	}
-	// Aim from the view's place in glideTop's coordinates, so aiming,
-	// clamping, and each animated step share the same estimate of the rows
-	// not measured.
+	y, ok := v.glideAim(i, align)
+	if !ok {
+		return
+	}
+	if !v.glideActive() {
+		// Do not reuse a scroll track that is in bar()'s coordinates.
+		e.stopScroll(v.id)
+	}
+	v.aiming = true
+	x, _ := e.scrollOffset(e.x(v.id))
+	e.scrollTo(v.id, x, float32(y), a)
+	v.aiming = false
+	if m := e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
+		v.land, v.landRow, v.landKey, v.landAlign = m.tracks[propScroll], i, v.keyOf(v.at(i)), align
+	}
+}
+
+// glideAim returns how far a glide to row i at align goes, in glideTop's
+// coordinates, so that aiming, clamping, and each animated step share the
+// same estimate of the rows not measured. False says that the row shows as
+// it should.
+func (v *virtual[T, K]) glideAim(i int, align style.Alignment) (float64, bool) {
 	total, view := v.glideTotal(), float64(v.h)
 	off := v.glideTop(v.anchor) + v.off
 	h := v.glideHeight(i)
@@ -850,20 +869,24 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 		case top+h > view:
 			delta = min(top+h-view, top)
 		default:
-			return
+			return 0, false
 		}
 	}
-	if !v.glideActive() {
-		// Do not reuse a scroll track that is in bar()'s coordinates.
-		e.stopScroll(v.id)
+	return max(0, min(off+delta, total-view)), true
+}
+
+// steer has a glide to a row go on to where the row is by the heights
+// measured since: a row on the way that is higher than thought would take up
+// the way, and the glide would end short of its row and jump there.
+func (v *virtual[T, K]) steer() {
+	if v.land == nil || v.fixed > 0 || v.upLeft != 0 || v.landRow >= v.n || !v.glideActive() {
+		return
 	}
-	y := max(0, min(off+delta, total-view))
-	v.aiming = true
-	x, _ := e.scrollOffset(e.x(v.id))
-	e.scrollTo(v.id, x, float32(y), a)
-	v.aiming = false
-	if m := e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
-		v.land, v.landRow, v.landKey, v.landAlign = m.tracks[propScroll], i, v.keyOf(v.at(i)), align
+	if v.land.moving {
+		v.land.shift(1, v.glideTop(v.anchor)+v.off-v.land.value[1])
+	}
+	if y, ok := v.glideAim(v.landRow, v.landAlign); ok {
+		v.land.aim(1, y)
 	}
 }
 
@@ -1427,6 +1450,17 @@ func (v *virtual[T, K]) layout(full bool) {
 	// so that the rows in view move by as much as the wheel did.
 	v.off -= v.upLeft
 	v.upLeft = 0
+	if v.off < 0 && v.land != nil && v.glideActive() {
+		// A glide goes as far as it thinks the rows are high, not over more
+		// rows than it meant to as they are lower.
+		for v.off < 0 && v.anchor > 0 {
+			v.anchor--
+			v.off += v.glideHeight(v.anchor) + float64(v.gap)
+		}
+		if row := v.row(v.anchor); row != nil {
+			v.off = min(v.off, float64(v.size(row)))
+		}
+	}
 	mounts := 0
 	capped := false
 	for v.off < 0 && v.anchor > 0 {
@@ -1696,6 +1730,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		})
 		e.wake()
 	}
+	v.steer()
 	if v.resettle {
 		v.resettle = false
 		e.mark(v.id, dirtyWindow)
@@ -2867,7 +2902,8 @@ type heldPoint[K comparable] struct {
 	y, off         float64
 }
 
-// noteHeld notes where the point held is, as laid out, if it is in view.
+// noteHeld notes where the point held is, as laid out, if it is in view, or
+// above it in a row that goes on into it.
 func (v *virtual[T, K]) noteHeld(t float32) {
 	v.held = nil
 	i, y, ok := v.hold()
@@ -2879,8 +2915,9 @@ func (v *virtual[T, K]) noteHeld(t float32) {
 	if r == nil || r.i != i || r.pass != v.pass {
 		return
 	}
-	at := float64(r.at-t) + float64(y)
-	if at < 0 || at >= float64(v.h) {
+	top := float64(r.at - t)
+	at := top + float64(y)
+	if at < 0 && top+float64(v.e.n(r.node).h) <= 0 || at >= float64(v.h) {
 		return
 	}
 	v.held = &heldPoint[K]{key: k, anchorKey: v.anchorKey, y: at, off: v.off}
@@ -2906,6 +2943,9 @@ func (v *virtual[T, K]) keepHeld() {
 	// Laid out before fn is asked, which may tell the point by where an
 	// element in the row is.
 	v.e.arrange(row.node, v.rowWidth(), v.size(row))
+	if layoutDirty(v.e.n(row.node)) { // by being placed (resettle)
+		v.e.arrange(row.node, v.rowWidth(), v.size(row))
+	}
 	_, y, _ := v.hold()
 	gap := float64(v.gap)
 	v.anchor, v.off = i, float64(y)-h.y

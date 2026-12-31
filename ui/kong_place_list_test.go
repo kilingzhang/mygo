@@ -54,14 +54,17 @@ func TestListHoldsAPointInARow(t *testing.T) {
 		}).HoldRow(func() (int, float32, bool) { return 0, line.LayoutBounds().Y - row.LayoutBounds().Y, true }).
 			Style(style.Height(400))
 	}, 300, 400)
-	l.ScrollBy(400)
-	tt.Frame()
-	before := line.LayoutBounds().Y
-	for _, h := range []float32{120, 20} {
-		grow.Set(h)
+	// In view, then just above it.
+	for _, down := range []float32{400, 100} {
+		l.ScrollBy(down)
 		tt.Frame()
-		if y := line.LayoutBounds().Y; y != before {
-			t.Errorf("with %v above it, the line went from %v to %v", h, before, y)
+		before := line.LayoutBounds().Y
+		for _, h := range []float32{120, 20, 40} {
+			grow.Set(h)
+			tt.Frame()
+			if y := line.LayoutBounds().Y; y != before {
+				t.Errorf("with %v above it, the line went from %v to %v", h, before, y)
+			}
 		}
 	}
 }

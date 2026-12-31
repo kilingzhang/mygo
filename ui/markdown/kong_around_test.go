@@ -24,8 +24,8 @@ func TestAroundABlock(t *testing.T) {
 			}
 			return false
 		},
-		Around: func(d *parser.Document, i int, own func()) {
-			b := d.Block(i)
+		Around: func(d *parser.Document, at func() int, own func()) {
+			b := d.Block(at())
 			if b.Kind != parser.Paragraph {
 				own()
 				return
@@ -71,5 +71,30 @@ func TestAroundABlock(t *testing.T) {
 	tt.Frame()
 	if now, _ := tt.Find("One paragraph."); now != first {
 		t.Errorf("the paragraph came back at %v, it was at %v", now, first)
+	}
+}
+
+// What is made around a block follows it as the text is another, though the
+// block stays where it was.
+func TestAroundFollowsItsBlock(t *testing.T) {
+	src := ui.NewSignal("First.\n\nSecond.\n")
+	tt := ui.NewTester(func() {
+		View(src, &Options{Around: func(d *parser.Document, at func() int, own func()) {
+			own()
+			ui.Text(func() string { return "about " + parser.PlainText(d.Inlines(at())) })
+		}})
+	}, 400, 400)
+	defer tt.Close()
+	src.Set("First.\n\nA new one.\n\nSecond.\n")
+	tt.Frame()
+	for _, text := range []string{"about First.", "about A new one.", "about Second."} {
+		if !tt.HasText(text) {
+			t.Errorf("%q is missing from %q", text, tt.Texts())
+		}
+	}
+	src.Set("Second.\n")
+	tt.Frame()
+	if !tt.HasText("about Second.") || tt.HasText("about First.") {
+		t.Errorf("with one left: %q", tt.Texts())
 	}
 }

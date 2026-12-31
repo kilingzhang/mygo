@@ -2662,13 +2662,13 @@ func Spacer() Element {
 	return el.setBaseStyleID(t.spacerBase)
 }
 
-// afterPresent runs what waited for the frame to be shown, and writes
-// where the tracked scroll containers are.
+// afterPresent writes where the tracked scroll containers are, and runs
+// what waited for the frame to be shown, which may read that.
 func (e *engine) afterPresent() {
-	for _, fn := range e.framed {
-		fn()
-	}
 	if e.tracks != nil {
 		e.tracks.sync(true)
+	}
+	for _, fn := range e.framed {
+		fn()
 	}
 }

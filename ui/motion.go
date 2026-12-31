@@ -362,6 +362,27 @@ func (t *track) shift(i int, d float64) {
 	t.pendingTo[i] += d
 }
 
+// aim moves the target of channel i to at, the value going on from where it
+// is, and slower where less of the way is left, so as not to go past at.
+func (t *track) aim(i int, at float64) {
+	switch {
+	case t.pending:
+		t.pendingTo[i] = at
+		return
+	case !t.moving || t.target[i] == at:
+		return
+	}
+	left, now := t.target[i]-t.value[i], at-t.value[i]
+	if left != 0 {
+		// A curve is as far along the new way.
+		t.from[i] = at - (t.target[i]-t.from[i])*now/left
+		if less := now / left; less < 1 {
+			t.velocity[i] *= max(less, 0)
+		}
+	}
+	t.target[i] = at
+}
+
 // to heads the values, as they are at now, for target as a says, and
 // reports whether they move.
 func (t *track) to(target []float64, a Animation, now time.Time) bool {

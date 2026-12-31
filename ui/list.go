@@ -1048,7 +1048,8 @@ func (l *ListElement[T, K]) Keep(rows func() []int) *ListElement[T, K] {
 // view's top holds still while the view is scrolled to it, and fn is
 // asked as the list lays out, after the row is laid out again: the
 // LayoutBounds of an element in the row, less the row's, tell where a
-// point in it is.
+// point in it is. The point may be above the view in a row that goes on
+// into it, as the start of the paragraph at the top.
 func (l *ListElement[T, K]) HoldRow(fn func() (i int, y float32, ok bool)) *ListElement[T, K] {
 	l.v.hold = fn
 	return l

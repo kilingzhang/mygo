@@ -186,10 +186,11 @@ type Options struct {
 	// Around, when set, makes what stands around a block the view makes, one
 	// Block leaves to it, as a translation under each paragraph of a reply:
 	// own makes the block, where it is called, and may be called again once
-	// what it made is gone. It is asked once, as block i of the document
-	// shows. The block follows the text being written wherever it stands, and
-	// where it starts and its kind stay as they are; its index may not.
-	Around func(d *parser.Document, i int, own func())
+	// what it made is gone. It is asked once, as the block shows, which is
+	// block at() of the document. The block follows the text being written
+	// wherever it stands, where it starts and its kind staying as they are;
+	// what is made around it follows it where it reads at, which is tracked.
+	Around func(d *parser.Document, at func() int, own func())
 	// frontmatter is set only by EnableFrontmatter, so that views that
 	// don't use it don't link the collapsible block.
 	frontmatter func(st *viewState, r *blockRow)
@@ -963,8 +964,8 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 	d := st.doc
 	th := &st.th
 	b := d.Block(j)
-	if st.o.Block != nil {
-		// Asked again as the block changes.
+	if st.o.Block != nil || st.o.Around != nil {
+		// Asked again as the block changes, or followed.
 		d.Inlines(j) // their revision
 		now := blockSeen{b.End, b.Next, b.Revision(), maphash.String(seenSeed, d.Source()[b.Start:b.End])}
 		if r.ver == nil {
@@ -1620,8 +1621,9 @@ func (st *viewState) own(c *ui.Context, r *blockRow) {
 		make()
 		return
 	}
+	at := func() int { r.ver.Get(); return r.i }
 	st.making(r, func() {
-		ui.Untrack(func() struct{} { st.o.Around(st.doc, r.i, make); return struct{}{} })
+		ui.Untrack(func() struct{} { st.o.Around(st.doc, at, make); return struct{}{} })
 	})
 }
 
