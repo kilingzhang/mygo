@@ -304,11 +304,11 @@ type viewState struct {
 	findRev int
 	// noteWidth is the room of the footnotes' numbers.
 	noteWidth ui.Signal[float32]
-	c       *ui.Context
-	o       *Options
-	doc     *parser.Document
-	ext     parser.Extensions
-	th      Theme
+	c         *ui.Context
+	o         *Options
+	doc       *parser.Document
+	ext       parser.Extensions
+	th        Theme
 	// worn is what th took of the theme the view shows in (wear).
 	worn worn
 	// gen counts the documents the view showed: their blocks' rows are
@@ -1628,6 +1628,9 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 	case parser.Heading:
 		h := th.Headings[r.key.level-1]
 		s := style.Of(style.FontSize(th.em(h.Size)), style.FontWeight(h.Weight), style.TextColor(h.Color))
+		if h.LineHeight > 0 {
+			s = style.Of(s, style.LineHeight(h.LineHeight))
+		}
 		// Assistive technology reads a heading of its level.
 		heading := func() { st.text(r, s).Role(ui.RoleHeading).Level(r.key.level) }
 		if !h.Rule {

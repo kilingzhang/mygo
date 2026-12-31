@@ -131,6 +131,10 @@ type HeadingStyle struct {
 	// Size is their size in ems, and Weight their weight.
 	Size   float32
 	Weight style.Weight
+	// LineHeight is how many times its font's size a line of them is:
+	// Theme.LineHeight when zero, which leaves the lines of a large heading
+	// far apart.
+	LineHeight float32
 	// Color colors them: Theme.Text when zero.
 	Color Color
 	// Top and Bottom are the room above and below them in ems, which
