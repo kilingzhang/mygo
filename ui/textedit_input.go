@@ -377,11 +377,15 @@ func (k TextKey) Text() string { return k.valid().whole() }
 func (k TextKey) SetText(s string) {
 	ed := k.valid()
 	ed.setComposing("")
+	// The text is the input's here, not once the handler is over: a
+	// SetSelection after it is of this text.
 	if ed.buf != nil {
 		ed.buf.Set(s)
+		ed.followBuffer()
 		return
 	}
 	ed.value.Set(s)
+	ed.followValue(ed.value.Peek())
 }
 
 // Selection returns the selection of the input as the key comes, as runes of

@@ -161,6 +161,30 @@ func TestTextKeySelection(t *testing.T) {
 	}
 }
 
+// A key that sets the text puts the caret into that text, also past the end of
+// the one before.
+func TestTextKeySelectionInNewText(t *testing.T) {
+	tt, area, value := rangedArea(t, "- one", 300, func(string) []TextRange { return nil })
+	area.OnTextKey(func(k TextKey) bool {
+		if k.Key == KeyEnter {
+			k.SetText("- one\n- ")
+			k.SetSelection(8, 8)
+			return true
+		}
+		return false
+	})
+	area.Focus()
+	tt.Frame()
+	tt.Key(0, KeyEnter)
+	if a, b := area.TextSelection(); a != 8 || b != 8 {
+		t.Fatalf("the caret is at %d, %d", a, b)
+	}
+	tt.Type("two")
+	if got := value.Peek(); got != "- one\n- two" {
+		t.Fatalf("typing on makes %q", got)
+	}
+}
+
 // What an app paints behind the text goes along as the area scrolls, under
 // the selection, also beside the area.
 func TestDrawUnder(t *testing.T) {

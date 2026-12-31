@@ -231,19 +231,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		sig := buf.signal()
 		Effect(func() {
 			sig.Get()
-			if v := buf.Version(); v != ed.bver {
-				// The app changed the buffer: the text is its, and the
-				// history of edits goes with the text it was of.
-				snap := buf.Snapshot()
-				ed.setComposing("")
-				ed.load(rope.TextOf(snap.root))
-				ed.bver = snap.version
-				ed.hist = textHistory{}
-				n := ed.n()
-				ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-				ed.from, ed.to = min(ed.from, n), min(ed.to, n)
-				ed.appChanged()
-			}
+			ed.followBuffer()
 		})
 		return ed
 	}
@@ -255,23 +243,45 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		if x := e.x(id); s != "" || x.acc != &emptyAcc {
 			x.accOf().value = s
 		}
-		if s == ed.text {
-			return
-		}
-		// The app set the value. It joins the last edit in the history,
-		// which undo takes back with it, as a text the app transforms or a
-		// log it appends to; what was undone can no longer be redone.
-		ed.setComposing("")
-		ed.setText(s)
-		ed.hist.dropRedo()
-		ed.hist.last = editOther
-		n := ed.n()
-		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-		// A drag going on goes on in the new text.
-		ed.from, ed.to = min(ed.from, n), min(ed.to, n)
-		ed.appChanged()
+		ed.followValue(s)
 	})
 	return ed
+}
+
+// followBuffer takes in what the app changed in the buffer: the text is its,
+// and the history of edits goes with the text it was of.
+func (ed *textEdit) followBuffer() {
+	if ed.buf.Version() == ed.bver {
+		return
+	}
+	snap := ed.buf.Snapshot()
+	ed.setComposing("")
+	ed.load(rope.TextOf(snap.root))
+	ed.bver = snap.version
+	ed.hist = textHistory{}
+	ed.appReplaced()
+}
+
+// followValue takes in the value the app set. It joins the last edit in the
+// history, which undo takes back with it, as a text the app transforms or a
+// log it appends to; what was undone can no longer be redone.
+func (ed *textEdit) followValue(s string) {
+	if s == ed.text {
+		return
+	}
+	ed.setComposing("")
+	ed.setText(s)
+	ed.hist.dropRedo()
+	ed.hist.last = editOther
+	ed.appReplaced()
+}
+
+// appReplaced keeps the selection, and a drag going on, in the app's new text.
+func (ed *textEdit) appReplaced() {
+	n := ed.n()
+	ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+	ed.from, ed.to = min(ed.from, n), min(ed.to, n)
+	ed.appChanged()
 }
 
 // load makes doc the text, laid out anew.

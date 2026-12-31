@@ -173,13 +173,7 @@ func (e *engine) pathOf(id nodeID) (focusPath, bool) {
 	var steps []int
 	k := id
 	for p := e.n(k).parent; p != 0; k, p = p, e.n(p).parent {
-		i := 0
-		for s := e.n(p).first; s != k && s != 0; s = e.n(s).next {
-			if e.n(s).flags&(flagRemoved|flagExiting) == 0 {
-				i++
-			}
-		}
-		steps = append(steps, i)
+		steps = append(steps, e.indexOf(k))
 	}
 	layer := -1
 	if k != e.root {
@@ -209,20 +203,34 @@ func (e *engine) at(path focusPath) nodeID {
 		k = e.layers[path.layer].root
 	}
 	for _, i := range path.steps {
-		s := e.n(k).first
-		for ; s != 0; s = e.n(s).next {
-			if e.n(s).flags&(flagRemoved|flagExiting) != 0 {
-				continue
-			}
-			if i == 0 {
-				break
-			}
-			i--
-		}
-		if s == 0 {
+		if k = e.childAt(k, i); k == 0 {
 			return 0
 		}
-		k = s
 	}
 	return k
+}
+
+// indexOf counts the elements before id in its parent.
+func (e *engine) indexOf(id nodeID) int {
+	i := 0
+	for s := e.n(e.n(id).parent).first; s != id && s != 0; s = e.n(s).next {
+		if e.n(s).flags&(flagRemoved|flagExiting) == 0 {
+			i++
+		}
+	}
+	return i
+}
+
+// childAt returns the element in id that has i before it, 0 where there is none.
+func (e *engine) childAt(id nodeID, i int) nodeID {
+	for s := e.n(id).first; s != 0; s = e.n(s).next {
+		if e.n(s).flags&(flagRemoved|flagExiting) != 0 {
+			continue
+		}
+		if i == 0 {
+			return s
+		}
+		i--
+	}
+	return 0
 }

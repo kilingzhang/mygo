@@ -289,6 +289,37 @@ func (t *takeover) took(id nodeID) bool {
 	return false
 }
 
+// follower returns what tells the element that goes on for id, wherever it is
+// among the others now: what took over from it, or where nothing did, as with a
+// list whose rows are not there yet, what is in its place in the innermost
+// element around it that something took over from.
+func (t *takeover) follower(id nodeID) func() nodeID {
+	e := t.e
+	now := map[nodeID]nodeID{t.id: t.id}
+	for _, p := range t.pairs {
+		now[p.was] = p.now
+	}
+	var steps []int
+	for ; id != 0 && now[id] == 0; id = e.n(id).parent {
+		steps = append(steps, e.indexOf(id))
+	}
+	in := now[id]
+	if in == 0 {
+		return nil
+	}
+	gen := e.n(in).gen
+	return func() nodeID {
+		if !e.alive(in, gen) {
+			return 0
+		}
+		id := in
+		for i := len(steps) - 1; i >= 0 && id != 0; i-- {
+			id = e.childAt(id, steps[i])
+		}
+		return id
+	}
+}
+
 // placed has what took over go on from where the elements before it were, once
 // it is in their place.
 func (t *takeover) placed() {

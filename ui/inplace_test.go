@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -227,5 +228,39 @@ func TestInPlacePressThatMakesItAnew(t *testing.T) {
 				t.Fatalf("clicked %d times, made anew %d times", clicked, round.Peek()-was)
 			}
 		})
+	}
+}
+
+// The keyboard stays in the field it is in as others come in before it.
+func TestInPlaceKeepsFocusByKey(t *testing.T) {
+	lines, text := NewSignal(0), NewSignal("")
+	var heard []string
+	tt := NewTester(func() {
+		InPlaceOn(lines.Get, func(n int) {
+			Column().Children(func() {
+				for i := range n {
+					Row().Key(i).Children(func() {
+						TextInputBase(NewSignal("line")).Style(style.Width(80), style.Height(20))
+					})
+				}
+				Row().Key("add").Children(func() {
+					TextInputBase(text).Style(style.Width(80), style.Height(20)).OnFocus(func(in bool) { heard = append(heard, fmt.Sprint(n, in)) })
+				})
+			})
+		})
+	}, 300, 300)
+	tt.ClickAt(Point{10, 10})
+	tt.Type("a")
+	lines.Set(1)
+	tt.Frame()
+	tt.Type("b")
+	lines.Set(2)
+	tt.Frame()
+	tt.Type("c")
+	if text.Peek() != "abc" {
+		t.Errorf("typed %q, want abc", text.Peek())
+	}
+	if got := strings.Join(heard, " "); got != "0 true 1 true 2 true" {
+		t.Errorf("the fields heard %q", got)
 	}
 }

@@ -376,7 +376,8 @@ func (d *dynamic) run(fn func()) {
 	// change remakes what holds it, as a disclosure expanding a pane, keeps
 	// the keyboard.
 	var focus focusPath
-	var from any // the focused element's widget, as a text input's editor
+	var follows func() nodeID // the same, by what takes over from what
+	var from any              // the focused element's widget, as a text input's editor
 	refocus, visible := false, e.focusVisible
 	if d.shown != nil && e.focused != 0 && e.focused != id && e.within(e.focused, id) {
 		focus, refocus = e.pathOf(e.focused)
@@ -434,7 +435,9 @@ func (d *dynamic) run(fn func()) {
 			return
 		}
 		if over != nil {
-			over.built(g)
+			if over.built(g); refocus {
+				follows = over.follower(e.focused)
+			}
 		}
 		// What showed goes, after its Exit if it has one, and what
 		// fn made takes its place. It leaves before its owner's cleanups
@@ -483,7 +486,13 @@ func (d *dynamic) run(fn func()) {
 			if e.focused != 0 && e.n(e.focused).flags&flagExiting == 0 {
 				return
 			}
-			if n := e.at(focus); n != 0 && e.n(n).flags&(flagFocusable|flagTextInput) != 0 {
+			n := nodeID(0)
+			if follows != nil {
+				n = follows()
+			} else {
+				n = e.at(focus)
+			}
+			if n != 0 && e.n(n).flags&(flagFocusable|flagTextInput) != 0 {
 				e.setFocus(n, visible)
 				// A text input editing the same text goes on where the
 				// one before left it: its caret, its selection and its
