@@ -53,6 +53,10 @@ type Transition struct {
 	// the other follows the layout at once, as a panel springing open
 	// while the split view holding it is dragged taller.
 	Width, Height bool
+	// AtWidth, with Height, animates the height only while the width stays
+	// as it is: what another width makes of it, as of text that wraps anew
+	// while a panel beside it is dragged, it takes at once.
+	AtWidth bool
 	// ClipInset animates s.ClipInset, as a wipe revealing the
 	// element: between insets both in DIPs or both in percent, or to or
 	// from none.
@@ -1877,6 +1881,14 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		n.flags&flagExiting != 0 {
 		if t != nil {
 			m.tracks[propSize] = nil
+		}
+		return w, h
+	}
+	if tr.AtWidth && n.w != w {
+		if t != nil {
+			// There at once: the next frame has what is around it follow.
+			t.jump([]float64{float64(w), float64(h)}, e.clock())
+			m.show(st)
 		}
 		return w, h
 	}

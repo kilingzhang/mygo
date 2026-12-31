@@ -183,6 +183,13 @@ type Options struct {
 	// matter too (parser.ExtFrontmatter), which shows otherwise only with
 	// EnableFrontmatter.
 	Block func(d *parser.Document, i int) bool
+	// Around, when set, makes what stands around a block the view makes, one
+	// Block leaves to it, as a translation under each paragraph of a reply:
+	// own makes the block, where it is called, and may be called again once
+	// what it made is gone. It is asked once, as block i of the document
+	// shows. The block follows the text being written wherever it stands, and
+	// where it starts and its kind stay as they are; its index may not.
+	Around func(d *parser.Document, i int, own func())
 	// frontmatter is set only by EnableFrontmatter, so that views that
 	// don't use it don't link the collapsible block.
 	frontmatter func(st *viewState, r *blockRow)
@@ -1600,10 +1607,22 @@ func (st *viewState) block(c *ui.Context, r *blockRow) {
 	}
 	r.el = box
 	if st.o.Block == nil {
-		box.Children(func() { st.making(r, func() { st.content(c, r) }) })
+		box.Children(func() { st.own(c, r) })
 		return
 	}
 	box.Children(func() { st.blockHook(c, r) })
+}
+
+// own makes a block as the view does, with what Options.Around has around it.
+func (st *viewState) own(c *ui.Context, r *blockRow) {
+	make := func() { st.making(r, func() { st.content(c, r) }) }
+	if st.o.Around == nil {
+		make()
+		return
+	}
+	st.making(r, func() {
+		ui.Untrack(func() struct{} { st.o.Around(st.doc, r.i, make); return struct{}{} })
+	})
 }
 
 // blockHook makes block r through Options.Block, asked as the block shows
@@ -1624,9 +1643,7 @@ func (st *viewState) blockHook(c *ui.Context, r *blockRow) {
 		}
 	})
 	// The view's own, made once while Block leaves the block to it.
-	ui.Show(func() bool { return !claimed.Get() }, func() {
-		st.making(r, func() { st.content(c, r) })
-	})
+	ui.Show(func() bool { return !claimed.Get() }, func() { st.own(c, r) })
 }
 
 // content makes what a block shows.
