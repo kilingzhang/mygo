@@ -479,3 +479,54 @@ func TestPreviewCardMotion(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewCardStay: while the app has it stay, the card stays though
+// the pointer leaves it, and closes on Escape or a press outside; once it
+// need not stay, it closes in a while, the pointer elsewhere.
+func TestPreviewCardStay(t *testing.T) {
+	var clicks []string
+	stay, open := NewSignal(false), NewSignal(false)
+	tt := NewTester(cardApp(20, &clicks, PreviewCardOptions{Stay: stay.Get, Open: open}), 500, 400)
+	show := func() {
+		t.Helper()
+		stay.Set(false)
+		tt.MoveTo(Point{490, 390})
+		tt.Advance(2 * time.Second)
+		tt.Hover("@ada")
+		tt.Advance(700 * time.Millisecond)
+		if !tt.HasText("Ada Lovelace") {
+			t.Fatal("no card once the pointer rested on the trigger")
+		}
+		stay.Set(true)
+		tt.Frame()
+		tt.MoveTo(Point{490, 390})
+		tt.Advance(5 * time.Second)
+		if !tt.HasText("Ada Lovelace") {
+			t.Fatal("the card closed though the app has it stay")
+		}
+	}
+	show()
+	stay.Set(false)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if !open.Peek() {
+		t.Fatal("the card closed before 0.3 seconds")
+	}
+	tt.Advance(200 * time.Millisecond)
+	if open.Peek() {
+		t.Fatal("the card stays though it need not, the pointer elsewhere")
+	}
+	show()
+	tt.Key(0, KeyEscape)
+	if open.Peek() {
+		t.Fatal("Escape does not close a card that stays")
+	}
+	show()
+	tt.ClickAt(Point{490, 390})
+	if open.Peek() {
+		t.Fatal("a press outside does not close a card that stays")
+	}
+	if tt.Timers() != 0 {
+		t.Errorf("%d timers left", tt.Timers())
+	}
+}

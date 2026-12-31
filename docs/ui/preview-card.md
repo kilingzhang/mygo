@@ -74,6 +74,9 @@ ui.PreviewCard(issue, func(panel ui.Element) {
 - `Open`, a `*ui.Signal[bool]`, follows whether the card shows. Set it
   to `true` to open the card by its trigger, or to `false` to close it,
   as after a click in it.
+- `Stay`, a `func() bool`, keeps the card open while it reports true,
+  wherever the pointer goes, as once the user asked to read all of a long
+  text in it. Escape and a press outside close it still.
 
 `panel.Style` merges over the card's look: a popover's surface, border
 and shadow, with more padding, at most 320 DIPs wide. The card fades in

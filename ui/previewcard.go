@@ -44,6 +44,10 @@ type PreviewCardOptions struct {
 	// opens and closes, and the app opens it by setting it to true, or
 	// closes it by setting it to false, as after a click in it.
 	Open *Signal[bool]
+	// Stay, when set, keeps the card open while it reports true, wherever
+	// the pointer and the focus go, as once the user asked for all of its
+	// text to read it. Escape, a press outside it and Open close it still.
+	Stay func() bool
 }
 
 // previewCardStyle is the look of a preview card, over a popover's.
@@ -149,7 +153,7 @@ func makePreviewCard(c *Context, trigger Element, o PreviewCardOptions, fn func(
 		o.Placement.Align = style.Center
 	}
 	pc := &previewCard{s: s, trigger: id, gen: e.n(id).gen, open: open,
-		delay: pickDelay(o.Delay, previewCardDelay), closeDelay: pickDelay(o.CloseDelay, previewCardCloseDelay)}
+		delay: pickDelay(o.Delay, previewCardDelay), closeDelay: pickDelay(o.CloseDelay, previewCardCloseDelay), stay: o.Stay}
 	// A press outside it and Escape close it; a press in it leaves the
 	// focus where it is, and Tab passes it by.
 	pc.l = layer{flags: layerOutside | layerEscape | layerKeepFocus | layerNoTab, anchor: id, place: o.Placement,
@@ -178,6 +182,13 @@ func makePreviewCard(c *Context, trigger Element, o PreviewCardOptions, fn func(
 			pc.closed()
 		}
 	}, func(a, b bool) bool { return a == b })
+	if o.Stay != nil {
+		reactive.NewWatch(o.Stay, func(on, _ bool) {
+			if !on && !pc.hover && !pc.focus {
+				pc.leave()
+			}
+		}, func(a, b bool) bool { return a == b })
+	}
 	c.showLayer(open.Get, &pc.l, func(panel Element) {
 		s.wake(pc)
 		// The pointer hovers it all, where nothing in it takes it too.
@@ -306,6 +317,7 @@ type previewCard struct {
 	open    *Signal[bool]
 
 	delay, closeDelay time.Duration
+	stay              func() bool
 	// hover and focus say the pointer is on the trigger or the card, and
 	// the keyboard's focus; landed that the pointer was on the card last.
 	hover, focus, landed bool
@@ -421,12 +433,21 @@ func (pc *previewCard) hoverOut() {
 		// Opened for the keyboard's focus, it stays while that does.
 		return
 	}
-	if pc.closeDelay == 0 {
-		pc.set(false)
-		return
-	}
-	pc.wait(false, pc.closeDelay)
+	pc.leave()
 	pc.startBridge()
+}
+
+// leave closes the card in a while, the pointer having left it and its
+// trigger, unless it stays for now.
+func (pc *previewCard) leave() {
+	if pc.open.Peek() && !pc.stays() {
+		pc.wait(false, pc.closeDelay)
+	}
+}
+
+// stays reports whether the app has the card stay for now.
+func (pc *previewCard) stays() bool {
+	return pc.stay != nil && reactive.Untrack(pc.stay)
 }
 
 func (pc *previewCard) focusIn() {
@@ -446,7 +467,7 @@ func (pc *previewCard) focusOut() {
 		return
 	}
 	pc.stopTimer()
-	if pc.open.Peek() {
+	if pc.open.Peek() && !pc.stays() {
 		// As Base UI's, the focus leaving closes it at once.
 		pc.set(false)
 	}
@@ -505,8 +526,8 @@ func (pc *previewCard) closed() {
 // trigger or the card, is on its way between them.
 func (pc *previewCard) startBridge() {
 	e := pc.s.e
-	if pc.l.root == 0 || !e.n(pc.l.root).laid || e.lastTouch {
-		return
+	if pc.timer == nil || pc.l.root == 0 || !e.n(pc.l.root).laid || e.lastTouch {
+		return // It closed, or stays.
 	}
 	pc.from = e.pointer
 	pc.trig, pc.card = pc.l.at, e.absRect(pc.l.root)
