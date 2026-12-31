@@ -182,6 +182,11 @@ type Options struct {
 
 	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
 	Reveal *Reveal
+	// Text, when set, is called with each text the view makes, once, for the
+	// app to paint it in its own way (ui.Element.DrawText): a chat has the
+	// letters of a reply come in as it likes, with a Reveal AtOnce. The text
+	// follows its block after.
+	Text func(t *TextView)
 	// ShareSelection leaves the selection to a Selectable container around
 	// the view, as one across a chat's messages, rather than giving the
 	// view one of its own. Within another view, as a block its CodeBlock,
@@ -657,6 +662,8 @@ type blockKey struct {
 // blockRow is what shows a block: its elements follow its signals, which
 // the view sets as the block changes.
 type blockRow struct {
+	// view is the text of the row, as Options.Text was given it.
+	view *TextView
 	key blockKey
 	// i is the block's index in the document now, and pass the sync that
 	// last saw it.
@@ -1711,6 +1718,7 @@ func (st *viewState) text(r *blockRow, s style.Attr) ui.Element {
 		})
 	}).Style(s)
 	st.note(el, r, nil, -1)
+	st.textMade(el, r, nil)
 	return el
 }
 
@@ -1754,7 +1762,7 @@ func (st *viewState) piece(row *pieceRow) {
 	}
 	el.Draw(func(p *ui.Painter, b ui.Rect) {
 		if d := row.obj.draw; d != nil {
-			d(p, b)
+			row.block.object(p, row.obj.src, func() { d(p, b) })
 		}
 	})
 	row.el = el

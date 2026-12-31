@@ -311,7 +311,9 @@ func (b *CodeBlockView) Body() ui.Element {
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				st.note(ui.Spans(ch.spans).Style(style.NoWrap(!st.o.WrapCode)), b.r, ch, 0)
+				el := ui.Spans(ch.spans).Style(style.NoWrap(!st.o.WrapCode))
+				st.note(el, b.r, ch, 0)
+				st.textMade(el, b.r, ch)
 			})
 		})
 	})

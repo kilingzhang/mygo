@@ -1284,14 +1284,21 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	}
 	if n.kind == kindText {
 		l, t, _, _ := st.edges()
-		p.text(id, box.X+l, box.Y+t)
+		if xe != nil && xe.drawsText() {
+			p.at = id
+			from, spilled := len(p.s.Ops), e.spilled()
+			p.text(id, box.X+l, box.Y+t)
+			p.drawnInk(id, box, from, spilled, xe.more.draw == nil)
+		} else {
+			p.text(id, box.X+l, box.Y+t)
+		}
 	}
 	if n.first == 0 {
 		if xe != nil && xe.more.drawOver != nil {
 			p.at = id
 			from, spilled := len(p.s.Ops), e.spilled()
 			xe.more.drawOver(p, box)
-			p.drawnInk(id, box, from, spilled, xe.more.draw == nil)
+			p.drawnInk(id, box, from, spilled, xe.more.draw == nil && !xe.drawsText())
 		}
 		if xe != nil && xe.more.rules != nil && xe.more.rules.debug {
 			e.rules.debug(p, id, x, y)
@@ -1379,7 +1386,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
 		xe.more.drawOver(p, box)
-		p.drawnInk(id, box, from, spilled, xe.more.draw == nil)
+		p.drawnInk(id, box, from, spilled, xe.more.draw == nil && !xe.drawsText())
 	}
 	if xe != nil && xe.more.rules != nil && xe.more.rules.debug {
 		e.rules.debug(p, id, x, y)

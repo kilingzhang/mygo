@@ -222,6 +222,13 @@ func (d *Document) Line(i, k int) (string, int) {
 	return line, int(s.start)
 }
 
+// LineSource returns where line k of a code, HTML or math block is in the
+// source, without its newline.
+func (d *Document) LineSource(i, k int) (start, end int) {
+	s := d.segs[int(d.blocks[i].segA)+k]
+	return int(s.start), int(s.end)
+}
+
 func (w *htmlWriter) inlines(i int) {
 	in := w.d.Inlines(i)
 	w.inline(in, 0, len(in))

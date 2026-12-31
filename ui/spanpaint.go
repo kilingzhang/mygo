@@ -51,6 +51,10 @@ type glyphLook struct {
 // at returns the fill, shadow and stroke of the glyphs of a cluster.
 func (g *glyphLook) at(cluster int) (style.Color, textShadow, textStroke) {
 	fill, sh, st := g.ts.color, g.ts.shadow, g.ts.stroke
+	if g.tn != nil && g.tn.painting != nil {
+		fill, sh = g.tn.painting.glyph(cluster)
+		return fill, sh, textStroke{}
+	}
 	if g.tn != nil {
 		k := g.tn.spanAt(cluster)
 		if g.tn.skips(k) {
@@ -75,7 +79,7 @@ func (g *glyphLook) at(cluster int) (style.Color, textShadow, textStroke) {
 
 // ownColor reports whether the run of a cluster sets its own TextColor.
 func (g *glyphLook) ownColor(cluster int) bool {
-	if g.tn == nil {
+	if g.tn == nil || g.tn.painting != nil {
 		return false
 	}
 	k := g.tn.spanAt(cluster)

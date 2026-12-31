@@ -213,6 +213,10 @@ type textNode struct {
 	part   nodeID
 	// blurs says a run has a Blur (richtext_blur.go), as last composed.
 	blurs bool
+	// draw paints the text in place of the text itself, and painting is what
+	// it paints as it does (DrawText).
+	draw     func(p *Painter, t *TextPainting)
+	painting *TextPainting
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
@@ -468,7 +472,11 @@ func (tn *textNode) spanStyle(k int) cstyle {
 	if k == tn.hover && st.Hover != nil {
 		st.mergeOwn(st.Hover)
 	}
-	if a, ok := runFade(&st); ok {
+	a, ok := runFade(&st)
+	if tn.painting != nil {
+		a, ok = tn.painting.fade(k, a, ok)
+	}
+	if ok {
 		st.TextColor = fadeColor(st.TextColor, a)
 		st.Background = fadeColor(st.Background, a)
 		st.TextBackground = fadeColor(st.TextBackground, a)
@@ -853,6 +861,10 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		tn.paintParts(p, l, x, y, ts)
 		return
 	}
+	if tn.draw != nil {
+		tn.draw(p, &TextPainting{Layout: l, X: x, Y: y, p: p, tn: tn, ts: ts})
+		return
+	}
 	tn.paintAll(p, l, x, y, ts)
 }
 
@@ -870,7 +882,7 @@ func (tn *textNode) paintAll(p *Painter, l *text.Layout, x, y float32, ts *textS
 		tn.e.marks.paint(p, tn.id, l, x, y, tn.selParts)
 	}
 	tn.paintSelection(p, l, x, y, ts)
-	if len(tn.spans) == 0 {
+	if len(tn.spans) == 0 && tn.painting == nil {
 		t := *ts
 		t.background = style.Color{}
 		p.styledText(l, x, y, &t)
@@ -878,10 +890,26 @@ func (tn *textNode) paintAll(p *Painter, l *text.Layout, x, y float32, ts *textS
 	}
 	// The runs' colors, worked out once per paint.
 	colors := tn.colors(ts)
+	tn.paintGlyphs(p, l, x, y, ts, colors)
+	if len(tn.spans) == 0 {
+		p.decorateAs(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike, &ts.lines)
+		return
+	}
+	tn.paintLines(p, l, x, y, ts, colors)
+	tn.paintRing(p, x, y)
+}
+
+// paintGlyphs paints the glyphs of the text, or of the part of it painting,
+// in the colors of its runs, over their shadows and strokes.
+func (tn *textNode) paintGlyphs(p *Painter, l *text.Layout, x, y float32, ts *textStyle, colors []style.Color) {
 	// Shadows under strokes, strokes under the glyphs, of the text and the
 	// runs that have them, as only apps that make them link.
-	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows, tn.strokes)
+	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows || tn.painting != nil && tn.painting.blurs, tn.strokes)
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
+		if tn.painting != nil {
+			c, _ := tn.painting.glyph(cluster)
+			return c, true
+		}
 		k := tn.spanAt(cluster)
 		if tn.skips(k) {
 			return style.Transparent, true // painted in another part
@@ -891,8 +919,6 @@ func (tn *textNode) paintAll(p *Painter, l *text.Layout, x, y float32, ts *textS
 		}
 		return style.Color{}, false
 	})
-	tn.paintLines(p, l, x, y, ts, colors)
-	tn.paintRing(p, x, y)
 }
 
 // paintSelection paints the selection the text shows, laid out in l
@@ -914,15 +940,25 @@ func (tn *textNode) paintSelection(p *Painter, l *text.Layout, x, y float32, ts 
 func (tn *textNode) colors(ts *textStyle) []style.Color {
 	colors := make([]style.Color, len(tn.spans))
 	for k := range tn.spans {
-		colors[k] = ts.color
-		if c := tn.spanStyle(k).TextColor; c.IsSet() {
-			colors[k] = c
-		} else if a, ok := runFade(&tn.looks[k]); ok {
-			// The text's color, faded with the run.
-			colors[k] = ts.color.Alpha(a)
-		}
+		colors[k] = tn.runColor(k, ts)
 	}
 	return colors
+}
+
+// runColor returns the color of run k, in a text of ts.
+func (tn *textNode) runColor(k int, ts *textStyle) style.Color {
+	if c := tn.spanStyle(k).TextColor; c.IsSet() {
+		return c
+	}
+	a, ok := runFade(&tn.looks[k])
+	if tn.painting != nil {
+		a, ok = tn.painting.fade(k, a, ok)
+	}
+	if ok {
+		// The text's color, faded with the run.
+		return ts.color.Alpha(a)
+	}
+	return ts.color
 }
 
 // paintLines paints the lines of the runs, in their colors, over their
