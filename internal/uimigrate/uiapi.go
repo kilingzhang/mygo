@@ -307,9 +307,9 @@ var contextMethods = set(
 	"OpenURL", "OpenURLThen", "PopoverMenuOpen", "Post", "Preferences", "Region", "Reserved",
 	"Root", "SafeArea", "Scale", "ScrollableAt", "SetMenuPresentation", "SetMotion",
 	"SetSpatialFocus", "SetTheme", "SetThemes", "SetTooltipStyle", "SetZoom",
-	"ShapeRichText", "ShapeRichTextWith", "ShapeText", "ShortcutRepeated", "Size",
-	"TextSystem", "Theme", "TitleBar", "Toast", "ToastAction", "Vibrancy", "WindowActive",
-	"WindowHidden", "WriteClipboard", "WriteClipboardThen", "Zoom",
+	"ShapeRichText", "ShapeRichTextWith", "ShapeText", "ShortcutRepeated", "ShortcutTakes",
+	"Size", "TextSystem", "Theme", "TitleBar", "Toast", "ToastAction", "Vibrancy",
+	"WindowActive", "WindowHidden", "WriteClipboard", "WriteClipboardThen", "Zoom",
 )
 
 // pointerFuncs are the functions of package ui taking a pointer to what is not a signal: &x given them is what they take.

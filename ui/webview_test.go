@@ -409,6 +409,27 @@ func TestNativeViewGone(t *testing.T) {
 	}
 }
 
+// TestEmbedNativeViews finds a view of the platform where nothing that
+// takes the pointer lies over it.
+func TestEmbedNativeViews(t *testing.T) {
+	v := &fakeView{h: 0x1234}
+	tt := NewTester(func() {
+		NativeView(v).Style(style.Grow(1)).Children(func() {
+			ButtonBase().Label("over").Style(style.Width(50), style.Height(50))
+		})
+	}, 200, 100)
+	if tt.WebViewAt(Point{X: 150, Y: 80}) != nil {
+		t.Fatal("a view shows without a window")
+	}
+	tt.EmbedNativeViews()
+	if tt.WebViewAt(Point{X: 150, Y: 80}) == nil {
+		t.Error("the view does not take the pointer")
+	}
+	if tt.WebViewAt(Point{X: 20, Y: 20}) != nil {
+		t.Error("the view takes the pointer under the button over it")
+	}
+}
+
 // TestWebViewScaled shows a web view in a panel scaled by half where the
 // panel shows, laid out at its own size, a picture of it.
 func TestWebViewScaled(t *testing.T) {

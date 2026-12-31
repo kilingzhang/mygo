@@ -56,6 +56,17 @@ func (n *testWebNative) TabInto(back bool)                 {}
 func (n *testWebNative) SetBackgroundColor(platform.Color) {}
 func (n *testWebNative) Close()                            {}
 
+// EmbedNativeViews has the Tester stand in for the window with the views
+// of the platform that NativeView shows, of which it shows nothing
+// otherwise: from now on WebViewAt also finds these where they take the
+// pointer, so that a test sees what an app draws over them.
+func (t *Tester) EmbedNativeViews() {
+	t.h.plat.embed = func(uintptr, func()) platform.WebView { return &testWebNative{v: &TestWebView{}} }
+	t.e.webs().dirty = true
+	t.e.mark(t.e.root, dirtyPaint)
+	t.Frame()
+}
+
 // drawPages draws the pages of the TestWebViews the last frame showed
 // under img, the frame s rendered, as the window shows them under its
 // content: through the holes of their elements, and wherever else the

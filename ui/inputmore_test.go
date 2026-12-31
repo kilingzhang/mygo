@@ -321,6 +321,38 @@ func TestShortcutRepeated(t *testing.T) {
 	}
 }
 
+// An element that takes every key leaves the window its shortcuts, while
+// they last.
+func TestShortcutTakes(t *testing.T) {
+	closes := NewSignal(true)
+	var heard []Key
+	closed := 0
+	tt := NewTester(func() {
+		c := Current()
+		screen := Box().Focusable().Style(style.Width(100), style.Height(100))
+		screen.OnKey(func(ev KeyEvent) bool {
+			if c.ShortcutTakes(ev.Mods, ev.Key) {
+				return false
+			}
+			heard = append(heard, ev.Key)
+			return true
+		})
+		screen.Focus()
+		Show(closes.Get, func() { Shortcut(Cmd, KeyW, func() { closed++ }) })
+	}, 100, 100)
+	tt.Key(Cmd, KeyW)
+	tt.Key(0, KeyW)
+	if closed != 1 || len(heard) != 1 {
+		t.Fatalf("closed %d times, heard %v: want the window's key left to it", closed, heard)
+	}
+	closes.Set(false)
+	tt.Frame()
+	tt.Key(Cmd, KeyW)
+	if closed != 1 || len(heard) != 2 {
+		t.Fatalf("closed %d times, heard %v: want every key once the shortcut is gone", closed, heard)
+	}
+}
+
 // TestOverlayShortcut checks that the overlay on top takes its key
 // wherever the focus is, before the window's shortcuts.
 func TestOverlayShortcut(t *testing.T) {

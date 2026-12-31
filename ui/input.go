@@ -656,6 +656,14 @@ func (e *engine) shortcutFor(mods Modifiers, key Key) *shortcut {
 	return nil
 }
 
+// ShortcutTakes reports whether a shortcut of the window (Shortcut) takes
+// key with mods now. An element that takes every key for itself, as the
+// screen of another computer, leaves those to the window: its OnKey
+// reports false for them.
+func (c *Context) ShortcutTakes(mods Modifiers, key Key) bool {
+	return c.e.shortcutFor(mods, key) != nil
+}
+
 // commandShortcut has an Edit menu's command that the focus does not take
 // go to the shortcut of its key, if any, on a Mac, reporting whether one
 // does (run false asks, for the menu to enable its item): the Edit menu
