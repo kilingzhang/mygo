@@ -127,7 +127,9 @@ const (
 // Placement places an overlay beside its anchor: on its Side (SideBottom
 // by default), lined up with it by Align (Start by default, or Center or
 // End), Offset DIPs from it. Where there is not room on that side, it
-// goes to the other one if that has more, and it moves along to stay in
+// goes to the other one if that has more. Where it would leave the window
+// along the anchor, it lines up with the anchor's other end, Start for End,
+// if that has more room, and it moves along to stay in
 // the window, EdgeMargin DIPs from its edges: 4 when it is 0, none when
 // it is negative, as the insets CSS anchor positioning keeps a box in. A
 // panel that scrolls is no taller than the room it has there.
@@ -436,24 +438,18 @@ func (e *engine) layoutLayer(l *layer) {
 	// right, as a context menu opens to the left of the pointer.
 	rtl := e.rtlAt(e.openedFrom(l.root))
 	along := func(start, size, length, room float32, mirror bool) float32 {
-		var v float32
-		align := l.place.Align
-		if mirror {
-			switch align {
-			case style.End:
-				align = style.Start
-			case style.Center:
-			default:
-				align = style.End
-			}
-		}
-		switch align {
-		case style.Center:
+		v, other := start, start+size-length
+		if align := l.place.Align; align == style.Center {
 			v = start + size/2 - length/2
-		case style.End:
-			v = start + size - length
-		default:
-			v = start
+			other = v
+		} else if (align == style.End) != mirror {
+			v, other = other, v
+		}
+		// Where it would leave the window it lines up with the anchor's other
+		// end, as the menu of a button at the window's right edge does.
+		over := func(v float32) float32 { return max(0, margin-v) + max(0, v+length-(room-margin)) }
+		if over(other) < over(v) {
+			v = other
 		}
 		return max(min(v, room-margin-length), margin)
 	}
@@ -504,6 +500,11 @@ func (e *engine) layoutLayer(l *layer) {
 		x = a.X + a.W + gap
 		if side == SideLeft {
 			x = a.X - gap - w
+		}
+		if left < w && right < w {
+			// No room on either side: over the anchor, as a submenu in a
+			// narrow window, not out of the window.
+			x = max(min(x, e.layerWidth(l)-margin-w), margin)
 		}
 	}
 	if l.side != side {

@@ -103,6 +103,37 @@ func TestAttachedPlacement(t *testing.T) {
 	}
 }
 
+// A panel with no room along its anchor lines up with the anchor's other end,
+// where that has more, before it moves along.
+func TestAttachedAlignFlips(t *testing.T) {
+	left := NewSignal[float32](100)
+	for _, c := range []struct {
+		align       style.Alignment
+		left, wantX float32
+	}{
+		{style.Start, 100, 100},
+		{style.Start, 350, 290},  // the ends of both
+		{style.End, 350, 290},    // as asked
+		{style.End, 10, 10},      // the starts of both
+		{style.Start, 385, 316},  // the anchor itself leaves the window
+		{style.Center, 350, 316}, // moved along alone
+	} {
+		left.Set(c.left)
+		var panel Element
+		tt := NewTester(func() {
+			b := ButtonBase().Label("anchor").Style(style.Position(style.Absolute), style.Left(left.Get), style.Top(100), style.Width(20), style.Height(20))
+			AttachTo(b, Placement{Align: c.align}, func(p Element) {
+				panel = p
+				p.Style(style.Width(80), style.Height(30))
+			})
+		}, 400, 300)
+		tt.Frame()
+		if r := panel.LayoutBounds(); r.X != c.wantX {
+			t.Errorf("align %v, the anchor at %v: at %v, want %v", c.align, c.left, r.X, c.wantX)
+		}
+	}
+}
+
 // TestAttachAnchorHiddenFirst: a panel attached to an element hidden
 // before the panel was ever laid out waits for it without asking for
 // frames, and shows by it once it shows.

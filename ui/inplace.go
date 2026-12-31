@@ -162,7 +162,7 @@ func (t *takeover) built(g nodeID) {
 				from := e.widgetOf(p.was)
 				e.setFocus(p.now, e.focusVisible)
 				if c, ok := e.widgetOf(p.now).(editCarrier); ok && from != nil {
-					c.carry(from)
+					c.carry(from, true)
 				}
 				break
 			}

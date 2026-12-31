@@ -911,10 +911,12 @@ func (ed *textEdit) replaceText(start, end int, s string) {
 // carry takes the caret, the selection and the history of edits of the
 // editor from, which a Dynamic remade ed in place of, when both edit the
 // same value or buffer and have the same text: the user goes on typing
-// where they were, and undo takes back what they typed before.
-func (ed *textEdit) carry(from any) {
+// where they were, and undo takes back what they typed before. In a part made
+// anew in place (InPlaceOn), whose signals may be made anew with it, it takes
+// the caret and the selection for the same text alone.
+func (ed *textEdit) carry(from any, inPlace bool) {
 	old, ok := from.(*textEdit)
-	if !ok || old == ed || !ed.alive() || old.multi != ed.multi || old.value != ed.value || old.buf != ed.buf ||
+	if !ok || old == ed || !ed.alive() || old.multi != ed.multi || old.value != ed.value && !inPlace || old.buf != ed.buf ||
 		old.composing != "" || ed.buf == nil && old.text != ed.text || ed.buf != nil && old.bver != ed.bver {
 		return
 	}
@@ -923,8 +925,10 @@ func (ed *textEdit) carry(from any) {
 	ed.vis = old.vis
 	ed.goal, ed.goalX = false, 0
 	ed.moved()
-	ed.hist = old.hist
-	old.hist = textHistory{}
+	if old.value == ed.value {
+		ed.hist = old.hist
+		old.hist = textHistory{}
+	}
 }
 
 func (ed *textEdit) setSelection(start, end int) {

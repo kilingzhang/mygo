@@ -499,7 +499,7 @@ func (d *dynamic) run(fn func()) {
 				// history of edits.
 				if x := e.ext[n]; x != nil && from != nil {
 					if c, ok := x.widget.(editCarrier); ok {
-						c.carry(from)
+						c.carry(from, over != nil)
 					}
 				}
 			}
@@ -510,7 +510,7 @@ func (d *dynamic) run(fn func()) {
 // editCarrier is the editor of a text input, which takes the caret, the
 // selection and the history of edits of the one a Dynamic remade it in
 // place of.
-type editCarrier interface{ carry(from any) }
+type editCarrier interface{ carry(from any, inPlace bool) }
 
 // kept returns the element that keeps what is made in id: the Dynamic's
 // own group for the group it builds a later run in aside, which goes once

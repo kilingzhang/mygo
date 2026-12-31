@@ -231,6 +231,25 @@ func TestInPlacePressThatMakesItAnew(t *testing.T) {
 	}
 }
 
+// A field whose signal the view makes anew keeps what is selected in it.
+func TestInPlaceKeepsSelection(t *testing.T) {
+	version, name := NewSignal(0), "New name"
+	tt := NewTester(func() {
+		InPlaceOn(version.Get, func(int) {
+			text := NewSignal(name)
+			Watch(text.Get, func(now, _ string) { name = now })
+			TextInputBase(text).Style(style.Width(80), style.Height(20))
+		})
+	}, 300, 300)
+	tt.ClickAt(Point{10, 10})
+	tt.Key(Cmd, KeyA)
+	version.Set(1)
+	tt.Frame()
+	if tt.Type("Plan"); name != "Plan" {
+		t.Errorf("typing over what was selected makes %q", name)
+	}
+}
+
 // The keyboard stays in the field it is in as others come in before it.
 func TestInPlaceKeepsFocusByKey(t *testing.T) {
 	lines, text := NewSignal(0), NewSignal("")
