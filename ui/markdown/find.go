@@ -22,9 +22,9 @@ type Found struct {
 	// first word, from the size of the part's text in DIPs: the color before
 	// #ff8800. It copies as nothing, and is a part of a link.
 	Lead func(size float32) InlineObject
-	// Look is the look of the part over that of the text around it, or of a
-	// link: what a Span's Style may be, as a color, a ground that hugs it or
-	// dots under it.
+	// Look is the look of the part over that of the text around it, and in
+	// place of a link's: what a Span's Style may be, as a color, a ground
+	// that hugs it or dots under it.
 	Look style.Attr
 }
 
@@ -155,8 +155,10 @@ func (sb *spanBuilder) addFound(text string, src, end int, exact bool, s spanSty
 		case sb.found[k].Dest != "":
 			dest := sb.found[k].Dest
 			cs := s
-			cs.inLink, cs.color = true, sb.colorLink(dest)
-			cs.look = sb.found[k].Look
+			cs.inLink, cs.look = true, sb.found[k].Look
+			if cs.look == (style.Attr{}) {
+				cs.color = sb.colorLink(dest)
+			}
 			in := parser.Inline{Kind: parser.Link, Dest: dest, Start: src, End: partEnd, Auto: true}
 			sb.inLink(&in, dest, func() {
 				if sb.at == sb.found[k].from {

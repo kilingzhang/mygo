@@ -275,7 +275,7 @@ func (st *cstyle) padded() bool {
 
 // paintBackgrounds fills behind the runs that have a background: their
 // lines, or, padded or rounded, a box around their glyphs, on each line
-// they take. A run's TextBackground fills its lines under it, as a
+// they take, with the run's border around it. A run's TextBackground fills its lines under it, as a
 // Text's fills its own.
 func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 	start := 0
@@ -352,6 +352,9 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 				p.Fill(rect, st.Background, left)
 			} else {
 				p.FillRadii(rect, [4]float32{left, right, right, left}, st.Background)
+			}
+			if w := st.BorderWidth; w > 0 && st.BorderColor.IsSet() {
+				p.Border(rect, st.BorderColor, w, max(left, right))
 			}
 		})
 	}

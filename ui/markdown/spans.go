@@ -322,6 +322,7 @@ func entityAt(source string, i int, text string) int {
 func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, alpha float32) {
 	th := sb.th
 	weight, size, font := s.weight, s.size, s.font
+	asLink := s.inLink && s.look == (style.Attr{}) // else it looks as the app says
 	var bg, color style.Color
 	var radius float32
 	if s.code {
@@ -330,11 +331,11 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 		bg = th.CodeBackground
 		// A rounded ground that hugs the code's glyphs.
 		radius = max(3, size/4)
-		if !s.inLink {
+		if !asLink {
 			color = th.Code
 		}
 	}
-	if s.inLink && th.LinkWeight > weight {
+	if asLink && th.LinkWeight > weight {
 		weight = th.LinkWeight
 	}
 	if s.sub {
@@ -351,6 +352,9 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	}
 	if s.inLink && !color.IsSet() {
 		color = th.Link
+		if !asLink {
+			color = th.Text
+		}
 	}
 	if alpha < 1 {
 		if !color.IsSet() {
@@ -1115,8 +1119,13 @@ func (sb *spanBuilder) htmlStyle(s spanStyle) spanStyle {
 			s.underline = true
 		case "s", "del", "strike":
 			s.strike = true
-		case "code", "kbd", "samp":
+		case "code", "samp":
 			s.code = true
+		case "kbd":
+			s.code = true
+			if k := sb.th.Key; k != (style.Attr{}) {
+				s.look = k
+			}
 		case "mark":
 			s.mark = true
 		case "sub", "sup", "small":

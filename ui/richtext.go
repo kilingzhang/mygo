@@ -20,8 +20,9 @@ type Span struct {
 	// Strikethrough, WavyUnderline, DottedUnderline, DecorationColor,
 	// DecorationThickness, UnderlineOffset, TextStroke, TextShadow,
 	// BaselineShift, FontFeatures), and Background, which highlights it.
-	// Padding pads the background, which then hugs its glyphs, and Radius
-	// rounds it, as CSS's inline boxes; the left and right of Margin keep
+	// Padding pads the background, which then hugs its glyphs, Radius
+	// rounds it, and BorderWidth and BorderColor draw a line around it, as
+	// CSS's inline boxes; the left and right of Margin keep
 	// room between the run and the text beside it on its line (see
 	// RichText).
 	Style style.Attr
@@ -479,6 +480,7 @@ func (tn *textNode) spanStyle(k int) cstyle {
 	if ok {
 		st.TextColor = fadeColor(st.TextColor, a)
 		st.Background = fadeColor(st.Background, a)
+		st.BorderColor = fadeColor(st.BorderColor, a)
 		st.TextBackground = fadeColor(st.TextBackground, a)
 		st.DecorationColor = fadeColor(st.DecorationColor, a)
 		st.TextShadow.color = fadeColor(st.TextShadow.color, a)

@@ -58,6 +58,9 @@ type Theme struct {
 	// InlineCodePadding is the room inside the background at each end
 	// of inline code, in ems. Zero keeps the background hugging the glyphs.
 	InlineCodePadding float32
+	// Key, when set, is the look of a key to press (<kbd>) over that of code
+	// within text: a cap with an edge (Span.Style).
+	Key style.Attr
 
 	// BlockSpacing is the space between blocks, in ems: 0.75. ItemSpacing
 	// is that between the items of a tight list: 0.25.
