@@ -104,7 +104,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 		ed.content = ui.Box().Placer(placedByEditor{}).Draw(ed.paintGutterBorder)
 		ed.content.Children(func() {
 			ed.lines = ui.Box().Placer(placedByEditor{})
-			ed.elemBox = ui.Box().Placer(placedByEditor{})
+			ed.elemBox = ui.Box().Placer(elemPlacer{ed})
 		})
 		ed.overlay = ui.Box().Draw(ed.paintOverlay)
 		ed.mountParts(c)

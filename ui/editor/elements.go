@@ -24,6 +24,29 @@ type elemNode struct {
 	pass  int
 	// box is where place last put it.
 	box ui.Rect
+	// h is what a block's Content measured as high as the lines around it
+	// were last placed for, within the width w.
+	w, h float32
+}
+
+// elemPlacer is the Placer of the element holding the app's, which the
+// editor's own places. A block whose Content took another height since, as a
+// picture in it loaded, or only as it was placed, has the editor place the
+// lines around it anew.
+type elemPlacer struct{ ed *editor }
+
+func (elemPlacer) ContentSize() (float32, float32) { return 0, 0 }
+
+func (p elemPlacer) Place(w, h float32) {
+	for _, n := range p.ed.elems {
+		if n.w <= 0 {
+			continue
+		}
+		if _, h := n.el.MeasureWithin(n.w, 1e30); h > 0 && h != n.h {
+			p.ed.update()
+			return
+		}
+	}
 }
 
 // place puts the element at (x, y) in what holds it, w×h.
@@ -85,6 +108,7 @@ func (ed *editor) placeElements(w, h float32) {
 				n := ed.elem(ek, b.Label, b.Interactive, func(e ui.Element) { b.Content(e, b.Block) })
 				x := ed.textX - ed.gutterW
 				_, bh := n.el.MeasureWithin(p.rect.W, 1e30)
+				n.w, n.h = p.rect.W, bh
 				if bh > 0 && b.rowHeight(v.lineHeight) != bh {
 					b.height, b.measured = bh, true
 					v.blocksStale = true
