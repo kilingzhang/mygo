@@ -3,6 +3,7 @@ package markdown
 import (
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
@@ -74,7 +75,33 @@ type codeState struct {
 type codeChunk struct {
 	spans *ui.Signal[[]ui.Span]
 	ok    bool
+	// pieces are the spans cut at what Options.FindCodeLine shows before a
+	// part, and leads the runes of those, in order: nil without the hook.
+	pieces *ui.Signal[[]*codePiece]
+	leads  []int
 }
+
+// codePiece is spans of a chunk, or what shows before one.
+type codePiece struct {
+	spans []ui.Span
+	lead  *InlineObject
+}
+
+// runeOf returns the rune of the chunk's code that rune r of its text is,
+// which leads, each with a joiner after it, stand in too.
+func (ch *codeChunk) runeOf(r int) int {
+	out := r
+	for _, at := range ch.leads {
+		if at < r {
+			out -= min(r-at, leadRunes)
+		}
+	}
+	return out
+}
+
+// leadRunes is how many runes what shows before a part takes: its object's
+// and the joiner's that keeps it on the part's line.
+const leadRunes = 2
 
 const chunkLines = 32
 
@@ -179,12 +206,111 @@ func (st *viewState) highlight(cs *codeState, i int) {
 		if len(spans) == 0 {
 			spans = append(spans, ui.Span{Text: " "})
 		}
+		if st.o.FindCodeLine != nil {
+			st.findInLines(ch, cs.lines[first:last], spans)
+		}
 		ch.spans.Set(spans)
 		ch.ok = true
 	}
 	if !slices.Equal(cs.list.Peek(), cs.chunks) {
 		cs.list.Set(slices.Clone(cs.chunks))
 	}
+}
+
+// findInLines asks Options.FindCodeLine about the lines of ch, and cuts
+// spans, which show them, where it found something.
+func (st *viewState) findInLines(ch *codeChunk, lines []string, spans []ui.Span) {
+	if ch.pieces == nil {
+		ch.pieces = ui.NewSignalFunc[[]*codePiece](nil, nil)
+	}
+	ch.leads = ch.leads[:0]
+	var found []foundRun
+	at := 0
+	for _, line := range lines {
+		k := len(found)
+		found = placed(found, line, st.o.FindCodeLine(line))
+		for i := k; i < len(found); i++ {
+			found[i].from += at
+			found[i].to += at
+		}
+		at += utf8.RuneCountInString(line) + 1
+	}
+	if len(found) == 0 {
+		ch.pieces.Set([]*codePiece{{spans: spans}})
+		return
+	}
+	var pieces []*codePiece
+	cur := &codePiece{}
+	at, runes := 0, 0 // in the code, and in the text that shows it
+	add := func(sp ui.Span) {
+		cur.spans = append(cur.spans, sp)
+		n := utf8.RuneCountInString(sp.Text)
+		at += n
+		runes += n
+	}
+	for _, sp := range spans {
+		for sp.Text != "" {
+			for len(found) > 0 && found[0].to <= at {
+				found = found[1:]
+			}
+			if len(found) == 0 || found[0].from >= at+utf8.RuneCountInString(sp.Text) {
+				add(sp)
+				break
+			}
+			f := &found[0]
+			part := sp
+			if at < f.from {
+				n := runeBytes(sp.Text, f.from-at)
+				part.Text, sp.Text = sp.Text[:n], sp.Text[n:]
+				add(part)
+				continue
+			}
+			if at == f.from && f.Lead != nil {
+				if len(cur.spans) > 0 {
+					pieces = append(pieces, cur)
+				}
+				pieces = append(pieces, &codePiece{lead: f.Lead})
+				cur = &codePiece{spans: []ui.Span{{Text: string(linkIconJoiner)}}}
+				ch.leads = append(ch.leads, runes)
+				runes += leadRunes
+			}
+			n := runeBytes(sp.Text, f.to-at)
+			part.Text, sp.Text = sp.Text[:n], sp.Text[n:]
+			if (f.Look != style.Attr{}) {
+				part.Style = style.Of(part.Style, f.Look)
+			}
+			add(part)
+		}
+	}
+	if len(cur.spans) > 0 {
+		pieces = append(pieces, cur)
+	}
+	ch.pieces.Set(pieces)
+}
+
+// text makes the text of ch: words alone, or with what stands before some.
+func (ch *codeChunk) text() ui.Element {
+	if ch.pieces == nil {
+		return ui.Spans(ch.spans)
+	}
+	return ui.RichText(func() {
+		ui.For(ch.pieces, func(p *codePiece) *codePiece { return p }, func(p *codePiece) {
+			if p.lead == nil {
+				ui.Spans(p.spans)
+				return
+			}
+			objectBox(*p.lead).AccessHidden(true)
+		})
+	})
+}
+
+// objectBox makes an element of o, standing on the baseline.
+func objectBox(o InlineObject) ui.Element {
+	return ui.Box().Style(objectLook(o.Width, o.Height, o.Depth)).Draw(func(p *ui.Painter, r ui.Rect) {
+		if o.Draw != nil {
+			o.Draw(p, r)
+		}
+	})
 }
 
 // chunkSpans returns at most how many spans lines first to last of cs
@@ -311,7 +437,7 @@ func (b *CodeBlockView) Body() ui.Element {
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				el := ui.Spans(ch.spans).Style(style.NoWrap(!st.o.WrapCode))
+				el := ch.text().Style(style.NoWrap(!st.o.WrapCode))
 				st.note(el, b.r, ch, 0)
 				st.textMade(el, b.r, ch)
 			})

@@ -54,6 +54,15 @@ func (t *TextView) Sources(dst []int) []int {
 			}
 		}
 		last := min(first+chunkLines, d.LineCount(t.r.i))
+		from, leads := len(dst), t.ch.leads
+		lead := func(at int) {
+			for len(leads) > 0 && leads[0] == len(dst)-from {
+				leads = leads[1:]
+				for range leadRunes {
+					dst = append(dst, at)
+				}
+			}
+		}
 		for k := first; k < last; k++ {
 			line, at := d.Line(t.r.i, k)
 			if k > first {
@@ -62,6 +71,7 @@ func (t *TextView) Sources(dst []int) []int {
 			start, end := d.LineSource(t.r.i, k)
 			pad := len(line) - (end - start) // spaces that stand for a tab
 			for i := range line {
+				lead(at + max(i-pad, 0))
 				dst = append(dst, at+max(i-pad, 0))
 			}
 		}

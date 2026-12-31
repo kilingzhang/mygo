@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
@@ -17,6 +18,19 @@ type Found struct {
 	Dest string
 	// Object, when set, shows in place of the part, which it copies as.
 	Object *InlineObject
+	// Lead, when set, shows before the part, on the line of its first word,
+	// and copies as nothing: the color before #ff8800. In a link, it is a
+	// part of it.
+	Lead *InlineObject
+	// Look is the look of the part over that of the text around it, or of a
+	// link: what a Span's Style may be, as a color, a ground that hugs it or
+	// dots under it.
+	Look style.Attr
+}
+
+// shows reports whether f shows as more than the text it is.
+func (f *Found) shows() bool {
+	return f.Dest != "" || f.Object != nil || f.Lead != nil || f.Look != style.Attr{}
 }
 
 // findRev returns what FindRev says, 0 without it.
@@ -41,21 +55,57 @@ type foundRun struct {
 // and reports whether it found something to build it with.
 func (sb *spanBuilder) findIn() bool {
 	text := sb.scan.String()
-	found := sb.find(text)
-	sb.found = sb.found[:0]
+	sb.found = placed(sb.found[:0], text, sb.find(text))
+	return len(sb.found) > 0
+}
+
+// placed appends to runs what was found in text, in its order, without what
+// lies over another, or shows as nothing more than the text it is.
+func placed(runs []foundRun, text string, found []Found) []foundRun {
 	end, at, runes := 0, 0, 0
 	for _, f := range slices.SortedStableFunc(slices.Values(found), func(a, b Found) int { return a.Start - b.Start }) {
-		if f.Start < end || f.Start >= f.End || f.End > len(text) || f.Dest == "" && f.Object == nil ||
+		if f.Start < end || f.Start >= f.End || f.End > len(text) || !f.shows() ||
 			!utf8.RuneStart(text[f.Start]) || f.End < len(text) && !utf8.RuneStart(text[f.End]) ||
 			strings.ContainsRune(text[f.Start:f.End], opaqueRune) {
 			continue
 		}
 		runes += utf8.RuneCountInString(text[at:f.Start])
 		n := utf8.RuneCountInString(text[f.Start:f.End])
-		sb.found = append(sb.found, foundRun{runes, runes + n, f})
+		runs = append(runs, foundRun{runes, runes + n, f})
 		runes, at, end = runes+n, f.End, f.End
 	}
-	return len(sb.found) > 0
+	return runs
+}
+
+// addCode adds the text of code within text, cut where FindCode found
+// something in it.
+func (sb *spanBuilder) addCode(text string, src, end int, exact bool, s spanStyle) {
+	if sb.findCode == nil || s.inLink || sb.note != "" {
+		sb.add(text, src, end, exact, s)
+		return
+	}
+	found := placed(nil, text, sb.findCode(text))
+	if len(found) == 0 {
+		sb.add(text, src, end, exact, s)
+		return
+	}
+	if sb.find != nil {
+		sb.scanText(text, true)
+	}
+	save, saveAt := sb.found, sb.at
+	sb.found, sb.at = found, 0
+	sb.addFound(text, src, end, exact, s)
+	sb.found, sb.at = save, saveAt
+}
+
+// addLead adds what shows before a found part, from no source, so that it
+// copies as nothing.
+func (sb *spanBuilder) addLead(o InlineObject, src int, s spanStyle) {
+	s.look = style.Attr{}
+	plain := s
+	plain.code = false
+	sb.addObject(o, src, src, plain, sb.objectSize(s))
+	sb.addSpan(string(linkIconJoiner), src, src, false, plain, 1)
 }
 
 // addFound adds text of a paragraph Find found something in, cut where
@@ -103,13 +153,25 @@ func (sb *spanBuilder) addFound(text string, src, end int, exact bool, s spanSty
 			dest := sb.found[k].Dest
 			cs := s
 			cs.inLink, cs.color = true, sb.colorLink(dest)
+			cs.look = sb.found[k].Look
 			in := parser.Inline{Kind: parser.Link, Dest: dest, Start: src, End: partEnd, Auto: true}
 			sb.inLink(&in, dest, func() {
 				if sb.at == sb.found[k].from {
-					sb.addLinkIcon(&in, cs)
+					if lead := sb.found[k].Lead; lead != nil {
+						sb.addLead(*lead, src, cs)
+					} else {
+						sb.addLinkIcon(&in, cs)
+					}
 				}
 				sb.addFading(part, src, partEnd, exact, cs)
 			})
+		case inside:
+			cs := s
+			cs.look = sb.found[k].Look
+			if lead := sb.found[k].Lead; lead != nil && sb.at == sb.found[k].from {
+				sb.addLead(*lead, src, cs)
+			}
+			sb.addFading(part, src, partEnd, exact, cs)
 		default:
 			sb.addFading(part, src, partEnd, exact, s)
 		}

@@ -39,6 +39,8 @@ type elemInfo struct {
 	row         *blockRow
 	block, line int
 	image       int
+	// chunk is the chunk of a code block's lines.
+	chunk *codeChunk
 }
 
 // note notes el, a text of block row r (of chunk of its code), for
@@ -78,7 +80,7 @@ func (st *viewState) elem(id uint64) (elemInfo, bool) {
 		if k < 0 {
 			return elemInfo{}, false
 		}
-		inf.line = k * chunkLines
+		inf.line, inf.chunk = k*chunkLines, n.chunk
 	}
 	if n.image != nil {
 		in := st.doc.Inlines(inf.block)
@@ -122,6 +124,16 @@ func (st *viewState) copyText(parts []ui.SelectedText) string {
 // without links' icons, which have no source, or their joiners.
 func (st *viewState) writeText(b *strings.Builder, inf elemInfo, p ui.SelectedText) {
 	text := runeSlice(p.Text, p.Start, p.End)
+	if inf.chunk != nil && len(inf.chunk.leads) > 0 {
+		r := p.Start
+		for _, c := range text {
+			if inf.chunk.runeOf(r+1) > inf.chunk.runeOf(r) {
+				b.WriteRune(c)
+			}
+			r++
+		}
+		return
+	}
 	if inf.line != -1 || inf.row == nil || len(inf.row.para.objects) == 0 {
 		b.WriteString(text)
 		return
@@ -292,6 +304,9 @@ func (st *viewState) srcAt(inf elemInfo, r int, end bool) int {
 	switch b.Kind {
 	case parser.CodeBlock, parser.HTMLBlock, parser.MathBlock, parser.Frontmatter:
 		// Lines from inf.line on, each followed by a newline.
+		if inf.chunk != nil {
+			r = inf.chunk.runeOf(r)
+		}
 		n := d.LineCount(inf.block)
 		for k := max(inf.line, 0); k < n; k++ {
 			line, at := d.Line(inf.block, k)

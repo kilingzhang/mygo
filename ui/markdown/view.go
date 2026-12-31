@@ -109,6 +109,13 @@ type Options struct {
 	// paragraph shows and as it changes, and for all of them once FindRev
 	// changes. Text still being written is read as far as it is.
 	Find func(text string) []Found
+	// FindCode, when set, is Find for code within text, whose text it is given,
+	// but for the code CodeLink makes a link of: `#ff8800` with its color, the
+	// GET of `GET /users` in one of its own.
+	FindCode func(code string) []Found
+	// FindCodeLine, when set, is Find for a line of a code block, of which only
+	// Lead and Look show.
+	FindCodeLine func(line string) []Found
 	// FindRev, when set, returns a number that changes when Find would answer
 	// otherwise than before, as when a file it asked for turned out to exist.
 	// The view follows it, as a signal it reads changes.
@@ -664,7 +671,7 @@ type blockKey struct {
 type blockRow struct {
 	// view is the text of the row, as Options.Text was given it.
 	view *TextView
-	key blockKey
+	key  blockKey
 	// i is the block's index in the document now, and pass the sync that
 	// last saw it.
 	i, pass int
@@ -1040,7 +1047,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 		sb.resolve = st.o.resolveInline
 	}
 	sb.lines = st.o.PreserveLineBreaks
-	sb.find, sb.findRev = st.o.Find, st.findRev
+	sb.find, sb.findCode, sb.findRev = st.o.Find, st.o.FindCode, st.findRev
 	sb.build(&r.para, base)
 	st.syncPieces(r)
 	if r.plain != nil {
@@ -1744,11 +1751,7 @@ func (st *viewState) piece(row *pieceRow) {
 	}
 	link := row.kind&pieceLink != 0
 	look := func(sz [3]float32) style.Attr {
-		s := style.Of(style.Width(sz[0]), style.Height(sz[1]+sz[2]), style.NoShrink(true))
-		if sz[2] > 0 {
-			// Its depth below the baseline, as it stands on its bottom.
-			s = style.Of(s, style.BaselineShift(-sz[2]))
-		}
+		s := objectLook(sz[0], sz[1], sz[2])
 		if link {
 			s = style.Of(s, style.Cursor(style.CursorPointer))
 		}
@@ -1775,6 +1778,17 @@ func (st *viewState) piece(row *pieceRow) {
 		// It clicks as its link.
 		st.linkOf(el, row)
 	}
+}
+
+// objectLook is the look of an object of a text, of its width, its height
+// above the baseline and its depth below.
+func objectLook(w, h, depth float32) style.Attr {
+	s := style.Of(style.Width(w), style.Height(h+depth), style.NoShrink(true))
+	if depth > 0 {
+		// Its depth below the baseline, as it stands on its bottom.
+		s = style.Of(s, style.BaselineShift(-depth))
+	}
+	return s
 }
 
 // linkOf makes el, words or an object, a link that row says: what a

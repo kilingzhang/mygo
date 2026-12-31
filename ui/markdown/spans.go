@@ -93,6 +93,8 @@ type spanStyle struct {
 	size                float32
 	font                string
 	inLink, pendingLink bool
+	// look is the look Options.Find gave the text, over the rest.
+	look style.Attr
 }
 
 type spanBuilder struct {
@@ -125,10 +127,12 @@ type spanBuilder struct {
 	// find is Options.Find, scan the text it reads, gathered as the
 	// paragraph is built, found what it found, nil until then, and at how
 	// many runes of that text were added.
-	find  func(text string) []Found
-	scan  strings.Builder
-	found []foundRun
-	at    int
+	find func(text string) []Found
+	// findCode is Options.FindCode.
+	findCode func(code string) []Found
+	scan     strings.Builder
+	found    []foundRun
+	at       int
 	// findRev is Options.FindRev.
 	findRev int
 	// note is the label of the reference to a footnote being added,
@@ -364,6 +368,12 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 		opt(size != 0, style.FontSize(size)), opt(font != "", style.Font(font)),
 		opt(bg.IsSet(), style.Background(bg)), opt(bg.IsSet() && radius > 0, style.Radius(radius)),
 		opt(color.IsSet(), style.TextColor(color)))
+	if s.look != (style.Attr{}) {
+		st = style.Of(st, s.look)
+		if alpha < 1 {
+			st = style.Of(st, faded(st, alpha))
+		}
+	}
 	var box uint32
 	if s.code {
 		if pad := th.em(th.InlineCodePadding); pad > 0 {
@@ -395,6 +405,19 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	} else {
 		p.pieces = append(p.pieces, piece{end: len(p.spans), link: link})
 	}
+}
+
+// faded returns the colors of look at the opacity alpha.
+func faded(look style.Attr, alpha float32) style.Attr {
+	r := style.Resolve(look)
+	var out style.Attr
+	if c := r.TextColor(); c.IsSet() {
+		out = style.TextColor(c.Alpha(alpha))
+	}
+	if c := r.Background(); c.IsSet() {
+		out = style.Of(out, style.Background(c.Alpha(alpha)))
+	}
+	return out
 }
 
 // codeHug is how far, in times its size, the rounded background of code
@@ -590,7 +613,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				sb.p.resolved = append(sb.p.resolved, dest)
 			}
 			if dest == "" || s.inLink {
-				sb.add(n.Text, a, min(a+len(n.Text), z), z-a == len(n.Text), cs)
+				sb.addCode(n.Text, a, min(a+len(n.Text), z), z-a == len(n.Text), cs)
 				continue
 			}
 			// A link of its own that keeps the code's look.
