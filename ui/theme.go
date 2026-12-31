@@ -84,6 +84,10 @@ type Theme struct {
 	// and Text.
 	MenuHighlight     style.Color
 	MenuHighlightText style.Color
+	// Caret colors the insertion caret of text inputs without a CaretColor
+	// of their own. The zero color is Text; the text fields of macOS and iOS
+	// have it in Accent.
+	Caret style.Color
 	// Radius rounds the corners of the built-in controls in the theme: 6
 	// in LightTheme and DarkTheme, which their corners are made for, so
 	// that those rounder or squarer than a button's (a menu's 8, a
@@ -188,6 +192,11 @@ func (t *Theme) token(i int) style.Color {
 			return t.MenuHighlightText
 		}
 		return t.AccentText
+	case 23:
+		if t.Caret.IsSet() {
+			return t.Resolve(t.Caret)
+		}
+		return t.Resolve(t.Text)
 	}
 	return style.Color{}
 }

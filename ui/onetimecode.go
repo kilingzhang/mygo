@@ -459,7 +459,7 @@ func (o *codeInput) draw(p *Painter, r Rect) {
 			if j == active && e.caretShown(o.id) && len(comp) == 0 {
 				// The caret, on whole device pixels, in the empty box
 				// typing fills.
-				caretColor := style.Palette.Text
+				caretColor := style.Palette.Caret
 				if ts.caret.IsSet() {
 					caretColor = ts.caret
 				}

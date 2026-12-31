@@ -295,7 +295,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	selected := e.showsSelection(ed.id)
 	cx, cy, ch := ed.caretXY(ed.caret)
 	color, sel := ts.color, ts.selectionColor()
-	caretColor := style.Palette.Text
+	caretColor := style.Palette.Caret
 	if ts.caret.IsSet() {
 		caretColor = ts.caret
 	}

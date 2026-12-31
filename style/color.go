@@ -242,6 +242,8 @@ type Colors struct {
 	// MenuHighlightText is text on it.
 	MenuHighlight     Color
 	MenuHighlightText Color
+	// Caret is the insertion caret of text inputs.
+	Caret Color
 }
 
 // Palette names the colors of the window's theme: an element given
@@ -253,6 +255,7 @@ var Palette = Colors{
 	AccentPressed: tok(10), AccentText: tok(11), Danger: tok(12), Warning: tok(13),
 	Success: tok(14), Selection: tok(15), Focus: tok(16), Scrollbar: tok(17), BorderStrong: tok(18),
 	Inverse: tok(19), InverseText: tok(20), MenuHighlight: tok(21), MenuHighlightText: tok(22),
+	Caret: tok(23),
 }
 
 func tok(i uint8) Color { return Color{token: i, A: 255, set: true} }

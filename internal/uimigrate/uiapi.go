@@ -332,5 +332,5 @@ var paletteColors = set(
 	"Background", "Surface", "SurfaceHover", "SurfacePressed", "Border", "Text", "TextMuted",
 	"Accent", "AccentHover", "AccentPressed", "AccentText", "Danger", "Warning", "Success",
 	"Selection", "Focus", "Scrollbar", "BorderStrong", "Inverse", "InverseText",
-	"MenuHighlight", "MenuHighlightText",
+	"MenuHighlight", "MenuHighlightText", "Caret",
 )
