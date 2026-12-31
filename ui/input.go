@@ -192,8 +192,14 @@ func handle(fn func()) {
 		return
 	}
 	reactive.Handle(func() {
+		outer := noAfterHandlers
+		noAfterHandlers = false
 		fn()
-		afterHandlers()
+		skip := noAfterHandlers
+		noAfterHandlers = outer
+		if !skip {
+			afterHandlers()
+		}
 	})
 }
 

@@ -318,11 +318,12 @@ type virtual[T any, K comparable] struct {
 	order  []*vrow[T, K]
 	pass  uint32
 	// What the last layout found: the rows in view, the size of the view,
-	// the gap between rows, the height of the content, and whether the
-	// view shows the end.
+	// the gap between rows, the height of the content, the one it had as the
+	// container was last measured (told), and whether the view shows the end.
 	first, last int
 	w, h, gap   float32
 	content     float64
+	told        float64
 	atEnd       bool
 	laid        bool
 	// land is a ScrollTo's glide to row landRow, of landKey, at
@@ -484,7 +485,8 @@ func (v *virtual[T, K]) rowAt(y float64) int {
 }
 
 func (v *virtual[T, K]) contentSize() (float32, float32) {
-	return 0, float32(v.total())
+	v.told = v.total()
+	return 0, float32(v.told)
 }
 
 func (v *virtual[T, K]) bar() (float64, float64, float64) {
@@ -1687,7 +1689,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	// A container as high as its rows lays out again when they change
 	// height: measured within the room it had, as a flex container
 	// measures it before it measures it at the height it gives it.
-	if v.content != before && n.hpass != 0 {
+	// Rows that go as others grow may leave the content as high as it was, in a
+	// container as high as it was measured with neither known (told).
+	if (v.content != before || v.content != v.told && n.h == n.hh) && n.hpass != 0 {
 		_, t, _, b := st.edges()
 		// Only where its box may change: one taller than it was and is
 		// both times, shrunk to the room it has, stays as it is. The

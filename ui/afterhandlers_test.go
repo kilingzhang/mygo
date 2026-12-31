@@ -50,6 +50,39 @@ func TestAfterHandlers(t *testing.T) {
 	}
 }
 
+// TestSkipAfterHandlers has only the handler that asked for it followed by
+// nothing.
+func TestSkipAfterHandlers(t *testing.T) {
+	runs := 0
+	AfterHandlers(func() { runs++ })
+	defer AfterHandlers(nil)
+
+	var pressed Signal[bool]
+	tt := NewTester(func() {
+		SkipAfterHandlers() // in no handler
+		Watch(pressed.Get, func(bool, bool) { SkipAfterHandlers() })
+		Column().Children(func() {
+			Button("Quiet").OnClick(func() { pressed.Set(true); SkipAfterHandlers() })
+			Button("Loud").OnClick(func() {})
+		})
+	}, 300, 200)
+	count := func(label string) int {
+		t.Helper()
+		before := runs
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		return runs - before
+	}
+	loud := count("Loud")
+	if quiet := count("Quiet"); quiet != loud-1 {
+		t.Fatalf("a click that asked for nothing after it has %d, another %d", quiet, loud)
+	}
+	if again := count("Loud"); again != loud {
+		t.Fatalf("the click after it has %d, want %d", again, loud)
+	}
+}
+
 // TestContextDo has one window look at another, from outside both.
 func TestContextDo(t *testing.T) {
 	var cs [2]*Context

@@ -23,6 +23,14 @@ var afterHandlers func()
 // windows.
 func AfterHandlers(fn func()) { afterHandlers = fn }
 
+// noAfterHandlers says that the handler that runs asked for nothing after it.
+var noAfterHandlers bool
+
+// SkipAfterHandlers has what AfterHandlers set not run after the event handler
+// that calls it: one that runs with every move of the pointer and changed nothing
+// but signals. Outside a handler it does nothing.
+func SkipAfterHandlers() { noAfterHandlers = true }
+
 // handleFrame is handle for what runs with every frame, and for what only sets a
 // signal of the package itself.
 func (e *engine) handleFrame(fn func()) {

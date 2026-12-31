@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"fmt"
 	"testing"
 	"time"
@@ -403,5 +404,36 @@ func TestListMadeWhileShownCollapseAnimation(t *testing.T) {
 	tt.Frame()
 	if last, ok := rowBox(l, 29); !ok || last.Y != view-56 || last.H != 56 {
 		t.Fatalf("after resize to 56: last row %v (mounted %v), want Y=%v H=56", last, ok, view-56)
+	}
+}
+
+// A list as high as its rows is as high as they are after one goes as another
+// grows by as much: the height of its content is what it was, and it was measured
+// before the rows were.
+func TestListAsHighAsRowsThatTradeHeights(t *testing.T) {
+	items := NewSignalFunc([]string{"a", "b", "c", "d"}, slices.Equal)
+	high := map[string]*Signal[float32]{"a": NewSignal[float32](100), "b": NewSignal[float32](50), "c": NewSignal[float32](50), "d": NewSignal[float32](80)}
+	below := NewSignal(float32(0)) // which has the list measured again
+	var list, after Element
+	tt := NewTester(func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Column().Children(func() {
+				list = List(items.Get, func(k string) string { return k }, func(k string, _ ListRow) {
+					Box().Style(style.Height(high[k].Get))
+				}).MadeWhileShown(func(string) bool { return true }).EstimatedRowHeight(10).Style(style.MarginBottom(below.Get)).Element
+				after = Box().Style(style.Height(20))
+			})
+		})
+	}, 200, 600)
+	tt.Frame()
+	tt.e.handle(func() {
+		below.Set(10)
+		high["a"].Set(150)
+		items.Set([]string{"a", "c", "d"})
+	})
+	tt.Frame()
+	tt.Frame()
+	if h, y := list.LayoutBounds().H, after.LayoutBounds().Y; h != 280 || y != 290 {
+		t.Errorf("the list is %v high and what follows it at %v, want 280 and 290", h, y)
 	}
 }
