@@ -722,7 +722,7 @@ func (e *engine) pressOutside(p Point) bool {
 		if !l.open || l.flags&layerNoInput != 0 {
 			continue
 		}
-		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
+		if e.inPanel(l, p) || e.pressIn(l, p) ||
 			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && (e.shownBox(l.anchor).Contains(p) || e.within(slop, l.anchor)) ||
 			e.within(slop, l.root) || e.onBarIn(l, p) {
 			break
@@ -743,6 +743,15 @@ func (e *engine) pressOutside(p Point) bool {
 		e.layout()
 	}
 	return false
+}
+
+// pressIn reports whether something in l takes a press at p. A backdrop
+// that only scrolls (OnScroll), as that of a picture viewer turning to the
+// next picture, takes none: a press on it is outside the panel.
+func (e *engine) pressIn(l *layer, p Point) bool {
+	hit := e.hitIn(l.root, p, 0, 0)
+	return hit != 0 && (hit != l.root || l.flags&layerFill == 0 ||
+		e.n(hit).flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0)
 }
 
 // onBarIn reports whether p is on a scroll bar in l. A bar takes its
