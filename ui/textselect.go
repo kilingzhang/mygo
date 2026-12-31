@@ -15,7 +15,8 @@ import (
 // SelectedText is the part of a paragraph that the selection of a
 // Selectable container holds.
 type SelectedText struct {
-	// Element is the paragraph's: a Text or a RichText.
+	// Element is the paragraph's: a Text or a RichText. It is the zero
+	// Element for a text of a list's row that is not made (RowText).
 	Element Element
 	// Text is the paragraph's text, and Start and End the runes of it the
 	// selection holds.
@@ -48,6 +49,10 @@ type selScope struct {
 	anchor, caret textPoint
 	start         [2]textPoint
 	unit          int
+	// all says Select All selected all the texts, those of rows a list
+	// has not made with them (textselect_rows.go): anchor and caret are
+	// none of them then.
+	all bool
 	// finger says a finger made the selection: it has handles that drag
 	// its ends (touch_text.go), which the mouse's has not.
 	finger bool
@@ -177,40 +182,51 @@ func (sc *selScope) list() []nodeID {
 		return sc.texts
 	}
 	sc.texts = sc.texts[:0]
-	var walk func(id nodeID)
-	walk = func(id nodeID) {
-		for c := e.n(id).first; c != 0; c = e.n(c).next {
-			n := e.n(c)
-			if n.flags&(flagHidden|flagRemoved|flagExiting|flagDisabled) != 0 {
-				continue
-			}
-			x := e.ext[c]
-			if x != nil && x.ignore && x.accessHidden || e.inertRoot(c) {
-				// Inert, as HTML's inert: ignoring input and hidden from
-				// assistive technology, or going, as a page a Router
-				// leaves. Hidden alone, its text is selected, as
-				// aria-hidden's is.
-				continue
-			}
-			if n.kind == kindText {
-				if tn, ok := x.widgetOf().(*textNode); ok && (tn.selectable || tn.unselectable) {
-					continue
-				}
-				sc.texts = append(sc.texts, c)
-				continue
-			}
-			if n.flags&(flagFocusable|flagTextInput|flagClickable) != 0 {
-				continue // a control's text is the control's
-			}
-			if x.scoped() != nil {
-				continue
-			}
-			walk(c)
-		}
-	}
-	walk(sc.id)
+	sc.walk(sc.id, func(id nodeID) { sc.texts = append(sc.texts, id) }, nil)
 	sc.listed = e.stats.Frames
 	return sc.texts
+}
+
+// walk gives text the texts under id that take part in the selection, in
+// the order they were built. It gives rows the lists that tell the texts
+// of the rows they have not made in place of their rows, nil to walk
+// those made as any box.
+func (sc *selScope) walk(id nodeID, text func(id nodeID), rows func(v rowTeller)) {
+	e := sc.e
+	if rows != nil {
+		if v := e.tellerOf(id); v != nil {
+			rows(v)
+			return
+		}
+	}
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		n := e.n(c)
+		if n.flags&(flagHidden|flagRemoved|flagExiting|flagDisabled) != 0 {
+			continue
+		}
+		x := e.ext[c]
+		if x != nil && x.ignore && x.accessHidden || e.inertRoot(c) {
+			// Inert, as HTML's inert: ignoring input and hidden from
+			// assistive technology, or going, as a page a Router
+			// leaves. Hidden alone, its text is selected, as
+			// aria-hidden's is.
+			continue
+		}
+		if n.kind == kindText {
+			if tn, ok := x.widgetOf().(*textNode); ok && (tn.selectable || tn.unselectable) {
+				continue
+			}
+			text(c)
+			continue
+		}
+		if n.flags&(flagFocusable|flagTextInput|flagClickable) != 0 {
+			continue // a control's text is the control's
+		}
+		if x.scoped() != nil {
+			continue
+		}
+		sc.walk(c, text, rows)
+	}
 }
 
 // widgetOf returns the node's widget, nil for a node without ext.
@@ -244,6 +260,9 @@ func (sc *selScope) runes(id nodeID) int { return utf8.RuneCountInString(sc.e.te
 // bounds returns the selection's ends in order, and whether it holds
 // anything.
 func (sc *selScope) bounds() (a, b textPoint, selected bool) {
+	if sc.all {
+		return sc.allBounds()
+	}
 	a, b = sc.anchor, sc.caret
 	if a.id == 0 || sc.index(a.id) < 0 || sc.index(b.id) < 0 {
 		return textPoint{}, textPoint{}, false
@@ -258,11 +277,18 @@ func (sc *selScope) bounds() (a, b textPoint, selected bool) {
 
 // parts returns the parts of the texts the selection holds.
 func (sc *selScope) parts() []SelectedText {
+	if sc.all {
+		return sc.allParts()
+	}
+	return sc.madeParts()
+}
+
+// madeParts returns the parts the selection holds of the texts that are made.
+func (sc *selScope) madeParts() []SelectedText {
 	a, b, ok := sc.bounds()
 	if !ok {
 		return nil
 	}
-	e := sc.e
 	list := sc.list()
 	var out []SelectedText
 	for i := sc.index(a.id); i <= sc.index(b.id); i++ {
@@ -274,15 +300,31 @@ func (sc *selScope) parts() []SelectedText {
 		if id == b.id {
 			to = b.at
 		}
-		n := e.n(id)
-		out = append(out, SelectedText{Element: Element{c: sc.el.c, id: id, gen: n.gen}, Text: e.texts[id], Start: from, End: to})
+		out = append(out, sc.part(id, from, to))
 	}
 	return out
+}
+
+// part returns the runes from to to of text id.
+func (sc *selScope) part(id nodeID, from, to int) SelectedText {
+	return SelectedText{Element: Element{c: sc.el.c, id: id, gen: sc.e.n(id).gen}, Text: sc.e.texts[id], Start: from, End: to}
 }
 
 // sync shows the selection in the texts it holds, and tells the
 // readers of SelectedTexts and Selecting.
 func (sc *selScope) sync() {
+	e := sc.e
+	sc.show(sc.madeParts())
+	if primary := e.primarySelection(); primary != nil {
+		e.publishPrimary(primary, sc.el, sc.plainText(sc.parts()))
+	}
+	if sc.sig != nil {
+		sc.sig.Set(sc.sig.Peek() + 1)
+	}
+}
+
+// show paints parts as the selection, in place of those it showed.
+func (sc *selScope) show(parts []SelectedText) {
 	e := sc.e
 	for _, p := range sc.shown {
 		if id := p.Element.node(); id != 0 {
@@ -292,7 +334,7 @@ func (sc *selScope) sync() {
 			}
 		}
 	}
-	sc.shown = sc.parts()
+	sc.shown = parts
 	for _, p := range sc.shown {
 		tn := e.textNode(p.Element.id)
 		tn.scope = sc.id
@@ -303,12 +345,13 @@ func (sc *selScope) sync() {
 		sc.hooked = true
 		e.afterFrame(sc.check)
 	}
-	if primary := e.primarySelection(); primary != nil {
-		e.publishPrimary(primary, sc.el, sc.plainText(sc.shown))
-	}
-	if sc.sig != nil {
-		sc.sig.Set(sc.sig.Peek() + 1)
-	}
+}
+
+// drop selects nothing.
+func (sc *selScope) drop() {
+	sc.anchor, sc.caret, sc.all, sc.edge, sc.handle = textPoint{}, textPoint{}, false, nil, false
+	sc.listed = -1
+	sc.sync()
 }
 
 // check drops the selection, after a frame, as a text it holds is
@@ -319,13 +362,15 @@ func (sc *selScope) check() {
 	if len(sc.shown) == 0 || e.n(sc.id).flags&flagRemoved != 0 {
 		return
 	}
+	if sc.all {
+		sc.checkAll()
+		return
+	}
 	for _, p := range sc.shown {
 		id := p.Element.node()
 		if id == 0 || e.n(id).flags&(flagHidden|flagExiting|flagDisabled) != 0 ||
 			e.texts[id] != p.Text && !strings.HasPrefix(e.texts[id], p.Text) {
-			sc.anchor, sc.caret, sc.edge, sc.handle = textPoint{}, textPoint{}, nil, false
-			sc.listed = -1
-			sc.sync()
+			sc.drop()
 			return
 		}
 	}
@@ -454,6 +499,7 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		// The text pressed takes the focus, as before 1.0, and assistive
 		// technology reads it; the container takes its keys (key).
 		sc.e.setFocus(at.id, false)
+		sc.leaveAll()
 		if ev.Mods&Shift == 0 || sc.index(sc.anchor.id) < 0 {
 			sc.anchor = at
 		}
@@ -679,6 +725,9 @@ func (sc *selScope) Command(name string, run bool) bool {
 		if run {
 			last := list[len(list)-1]
 			sc.anchor, sc.caret, sc.goal = textPoint{list[0], 0}, textPoint{last, sc.runes(last)}, false
+			if sc.all = sc.tells(); sc.all {
+				sc.anchor, sc.caret = textPoint{}, textPoint{}
+			}
 			sc.sync()
 		}
 		return true
@@ -707,7 +756,7 @@ func (sc *selScope) plainText(parts []SelectedText) string {
 		if i > 0 {
 			out.WriteByte('\n')
 		}
-		if e := sc.e; e.inline != nil && e.n(p.Element.id).first != 0 {
+		if e := sc.e; p.Element.id != 0 && e.inline != nil && e.n(p.Element.id).first != 0 {
 			// The elements in its lines, as their text.
 			out.WriteString(e.inline.plain(p.Element.id, p.Start, p.End))
 			continue
@@ -736,6 +785,8 @@ func (sc *selScope) key(k KeyEvent) bool {
 	if len(list) == 0 {
 		return false
 	}
+	all := sc.all
+	sc.leaveAll()
 	if sc.index(sc.caret.id) < 0 {
 		sc.anchor, sc.caret = textPoint{list[0], 0}, textPoint{list[0], 0}
 	}
@@ -768,6 +819,7 @@ func (sc *selScope) key(k KeyEvent) bool {
 	case mods == 0 && (k.Key == KeyUp || k.Key == KeyDown):
 		c = sc.vertical(c, k.Key == KeyDown)
 	default:
+		sc.all = all
 		return false
 	}
 	sc.caret = c
@@ -845,7 +897,7 @@ func (sc *selScope) menuAt(p Point, keys bool) {
 	}
 	sc.e.setFocus(at.id, false)
 	if a, b, ok := sc.bounds(); !ok || sc.compare(at, a) < 0 || sc.compare(at, b) > 0 {
-		sc.anchor, sc.caret = at, at
+		sc.anchor, sc.caret, sc.all = at, at, false
 		sc.sync()
 	}
 }

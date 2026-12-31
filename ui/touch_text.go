@@ -475,7 +475,7 @@ func (f *fingers) dragScopeEnd(x, y float32) bool {
 		return false
 	}
 	if sc.anchor != fixed || sc.caret != p {
-		sc.anchor, sc.caret, sc.unit, sc.goal = fixed, p, 1, false
+		sc.anchor, sc.caret, sc.all, sc.unit, sc.goal = fixed, p, false, 1, false
 		sc.sync()
 		f.haptic("selection")
 	}

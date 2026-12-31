@@ -157,6 +157,10 @@ type virtual[T any, K comparable] struct {
 	// besides them were last laid out (arrangeListExtras).
 	wasEmpty bool
 
+	// texts tells the texts of a row that is not made (RowText), nil for
+	// a list that does not.
+	texts func(T) []string
+
 	// n is how many rows there are, at returns the item of one and keyOf
 	// its key; same reports whether two items show the same, nil when the
 	// row of an item is made anew whenever the items change.
@@ -964,6 +968,9 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	}
 	e.mark(id, e.n(id).dirty)
 	v.rows[k] = r
+	if v.texts != nil {
+		e.selectRow(v.id, id)
+	}
 	return r
 }
 
@@ -1190,6 +1197,9 @@ func (v *virtual[T, K]) selectedRows() (int, int, bool) {
 		sc := e.ext[id].scoped()
 		if sc == nil {
 			continue
+		}
+		if sc.all && !sc.off && v.n > 0 {
+			return v.allRows()
 		}
 		if sc.off || sc.anchor.id == 0 || v.n == 0 {
 			break
