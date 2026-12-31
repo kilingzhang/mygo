@@ -5,6 +5,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
@@ -480,6 +481,15 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	}
 	if len(e.afterEvent) > 0 {
 		defer e.runAfterEvent()
+	}
+	switch ev.Kind {
+	case platform.PointerMove:
+		if p := (Point{float32(ev.X), float32(ev.Y)}); p != e.pointer {
+			e.lastInput = e.clock()
+		}
+	case platform.PointerDown, platform.PointerUp, platform.PointerScroll, platform.PointerZoom, platform.KeyPressed, platform.RawKeyPressed,
+		platform.TextInput, platform.TextComposition, platform.SurfaceCommand:
+		e.lastInput = e.clock()
 	}
 	switch ev.Kind {
 	case platform.PointerDown:
@@ -1960,6 +1970,13 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 // that take a size for a finger once one was on them, and go back to that for a
 // mouse as it moves again.
 func (c *Context) Pointer() PointerType { return c.e.ptr }
+
+// LastInput is when the user last moved the pointer, pressed, scrolled,
+// zoomed or typed in the window, whatever took it, and zero before they did:
+// a window that shows something else once nobody used it for a while asks it
+// as that time may be over (After), in place of following every movement.
+// Reading it follows nothing.
+func (c *Context) LastInput() time.Time { return c.e.lastInput }
 
 // CanScrollUnderPointer reports whether something under the pointer has room to
 // scroll by dx and dy, a list or another scroll container. An OnScroll handler

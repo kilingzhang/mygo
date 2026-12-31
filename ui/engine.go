@@ -576,6 +576,8 @@ type engine struct {
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
+	// lastInput is when the user last did something (Context.LastInput).
+	lastInput time.Time
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats *frameStats
 	// perf watches frames for Context.PerfMetrics, nil until asked for.
