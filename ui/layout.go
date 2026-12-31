@@ -191,6 +191,21 @@ func (s *cstyle) edges() (l, t, r, b float32) {
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
 }
 
+// inside returns the content box of an element of the style whose border box
+// is r, and the radii of its corners: each the style's less the wider of
+// the edges that meet there.
+func (s *cstyle) inside(r Rect) (Rect, [4]float32) {
+	rad := s.radii()
+	left, top, right, bottom := s.edges()
+	if left == 0 && top == 0 && right == 0 && bottom == 0 {
+		return r, rad
+	}
+	for i, edge := range [4]float32{max(left, top), max(right, top), max(right, bottom), max(left, bottom)} {
+		rad[i] = max(rad[i]-edge, 0)
+	}
+	return Rect{r.X + left, r.Y + top, max(r.W-left-right, 0), max(r.H-top-bottom, 0)}, rad
+}
+
 // padAlong returns the room padding and border take along a row's
 // direction or a column's.
 func (s *cstyle) padAlong(row bool) float32 {

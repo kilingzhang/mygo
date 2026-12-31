@@ -410,9 +410,12 @@ func (st *imageState) made() *ImageElement {
 	// The bitmap it shows, which may outlive it, forgets it as it goes.
 	OnCleanup(func() { st.unview(st.src) })
 	el.Draw(func(p *Painter, r Rect) {
-		// The style's corners round the picture, where it shows.
+		// The picture shows inside the element's border and padding, its
+		// corners rounded by what they leave of the style's.
 		// An SVG's currentColor is the element's text color, as an Icon's.
-		p.imageRadii, p.imageGray, p.imageCurrent, p.imagePos = e.style(id).radii(), st.gray, e.textStyleOf(id).color, st.pos
+		var radii [4]float32
+		r, radii = e.style(id).inside(r)
+		p.imageRadii, p.imageGray, p.imageCurrent, p.imagePos = radii, st.gray, e.textStyleOf(id).color, st.pos
 		if st.paint == nil || !st.paint(p, r) {
 			p.Image(st.src, r, st.fit)
 		}

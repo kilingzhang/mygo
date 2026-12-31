@@ -52,6 +52,32 @@ func TestImageShowsBitmapAndSVG(t *testing.T) {
 	}
 }
 
+// TestImageInsideItsBorder: a picture leaves the border and the padding of
+// its element to be seen, as a web page's does.
+func TestImageInsideItsBorder(t *testing.T) {
+	bm := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for i := range bm.Pix {
+		bm.Pix[i] = []uint8{0, 255, 255, 255}[i%4]
+	}
+	tt := NewTester(func() {
+		Row().Style(style.Align(style.Start)).Children(func() {
+			Image(NewBitmap(bm)).Label("framed").Style(style.Width(40), style.Height(40),
+				style.BorderWidth(3), style.BorderColor(style.RGB(255, 0, 0)), style.Padding(5), style.Background(style.RGB(0, 0, 255)))
+		})
+	}, 200, 100)
+	r := box(t, tt, "framed")
+	for _, want := range []struct {
+		in float32
+		is color.RGBA
+	}{{1, color.RGBA{255, 0, 0, 255}}, {5, color.RGBA{0, 0, 255, 255}}, {12, color.RGBA{0, 255, 255, 255}}} {
+		for _, p := range []Point{{r.X + want.in, r.Y + 20}, {r.X + 20, r.Y + want.in}, {r.X + r.W - 1 - want.in, r.Y + 20}, {r.X + 20, r.Y + r.H - 1 - want.in}} {
+			if got := pixel(tt, p); got != want.is {
+				t.Errorf("%v is %v, want %v", p, got, want.is)
+			}
+		}
+	}
+}
+
 // TestSVGWithDark: an SVG with a dark color scheme draws it in a dark
 // theme, and WithDark fixes one scheme whatever the theme.
 func TestSVGWithDark(t *testing.T) {
