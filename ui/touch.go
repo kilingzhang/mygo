@@ -1030,7 +1030,8 @@ func (f *fingers) scrollsAlong(id nodeID) (v, h bool) {
 	pull := bounce || xe.more.touch != nil && xe.more.touch.refreshing != nil
 	if vl := virtualList(xe); vl != nil {
 		_, content, view := vl.bar()
-		return content > view+0.5 || pull, false
+		_, side := sideLimits(vl)
+		return content > view+0.5 || pull, side > 0.5
 	}
 	sx, sy := e.style(id).scrolls()
 	v = sy && (xe.scroll.contentH > n.h+0.5 || pull)
@@ -1332,7 +1333,8 @@ func (f *fingers) atStart(id nodeID, axis panAxes) bool {
 	}
 	if vl := virtualList(xe); vl != nil {
 		if axis == panX {
-			return true
+			x, _ := sideLimits(vl)
+			return x <= 0
 		}
 		off, _, _ := vl.bar()
 		return off <= 0
@@ -1516,6 +1518,12 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 			e.handle(func() { fn(0, d) })
 			off2, _, _ := vl.bar()
 			went = float32(off2 - off)
+		} else {
+			x0, _ := sideLimits(vl)
+			fn := xe.scroll.onScroll
+			e.handle(func() { fn(d, 0) })
+			x1, _ := sideLimits(vl)
+			went = x1 - x0
 		}
 	} else {
 		x0, y0 := xe.scroll.scrollX, xe.scroll.scrollY

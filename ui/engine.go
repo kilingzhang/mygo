@@ -1607,6 +1607,16 @@ func (c *Context) enter() func() {
 	return func() { pop(n) }
 }
 
+// Do runs fn at once with c current, on the main thread: for what looks at or
+// changes a window while another's handler runs, or none's. It is no handler of
+// its own: its changes are not batched, and AfterHandlers does not follow it.
+//
+//	other.Do(func() { layout(other.Size().Peek()) })
+func (c *Context) Do(fn func()) {
+	defer c.enter()()
+	fn()
+}
+
 // handle runs an event handler of the window: with its context current,
 // untracked, its changes batched.
 func (e *engine) handle(fn func()) {

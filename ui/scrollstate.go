@@ -232,7 +232,8 @@ func (e *engine) scrollLimits(id nodeID) (x, y, maxX, maxY float32, rtl bool) {
 	xe := e.x(id)
 	if v := virtualList(xe); v != nil {
 		off, total, view := v.bar()
-		return 0, float32(off), 0, float32(max(total-view, 0)), false
+		x, maxX = sideLimits(v)
+		return x, float32(off), maxX, float32(max(total-view, 0)), maxX > 0 && e.rtlAt(id)
 	}
 	n := e.n(id)
 	return xe.scroll.scrollX, xe.scroll.scrollY, max(xe.scroll.contentW-n.w, 0), max(xe.scroll.contentH-n.h, 0), xe.scroll.scrollRTL
@@ -244,6 +245,13 @@ func (s *ScrollState) apply(e *engine, id nodeID) {
 		// A list shown again: the row it showed at the top, where it was.
 		s.want, s.wantA, s.wantRow = false, nil, false
 		rp.setRowPlace(s.row.i, s.row.off)
+		if x, _, maxX, _, rtl := e.scrollLimits(id); maxX > 0 {
+			to := max(0, min(s.wantAt[0], maxX))
+			if rtl {
+				to = maxX - to
+			}
+			e.scrollStep(id, e.x(id), to-x, 0)
+		}
 		e.layout()
 		return
 	}

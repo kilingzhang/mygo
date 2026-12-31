@@ -160,6 +160,27 @@ func (v *virtual[T, K]) barX() (off, content, view float64) {
 	return float64(s.left(v.w, v.e.rtlAt(v.id))), float64(s.rowW), float64(v.w)
 }
 
+// sideLimits returns how far the rows of a virtual container are scrolled
+// sideways, from the left, and how far they go: 0s for one whose rows are no
+// wider than it.
+func sideLimits(vl virtualLayout) (x, maxX float32) {
+	if s, ok := vl.(interface {
+		barX() (off, content, view float64)
+	}); ok {
+		off, content, view := s.barX()
+		return float32(off), float32(max(content-view, 0))
+	}
+	return 0, 0
+}
+
+// sideFor scrolls the rows dx to the right for a ScrollTo, which is not the
+// user's scrolling.
+func (v *virtual[T, K]) sideFor(dx float32) {
+	if v.side != nil && dx != 0 {
+		v.side.by(v, dx)
+	}
+}
+
 // endReach calls a list's EndReached as the user's scrolling brings the
 // rows in view near the end.
 type endReach struct {

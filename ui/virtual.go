@@ -850,7 +850,8 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	}
 	y := max(0, min(off+delta, total-view))
 	v.aiming = true
-	e.scrollTo(v.id, 0, float32(y), a)
+	x, _ := e.scrollOffset(e.x(v.id))
+	e.scrollTo(v.id, x, float32(y), a)
 	v.aiming = false
 	if m := e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
 		v.land, v.landRow, v.landKey, v.landAlign = m.tracks[propScroll], i, v.keyOf(v.at(i)), align

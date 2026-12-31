@@ -49,3 +49,19 @@ func TestAfterHandlers(t *testing.T) {
 		t.Fatal("a frame alone counts as a handler")
 	}
 }
+
+// TestContextDo has one window look at another, from outside both.
+func TestContextDo(t *testing.T) {
+	var cs [2]*Context
+	for i, w := range []float32{100, 300} {
+		NewTester(func() { cs[i] = Current() }, w, 50)
+	}
+	var in, back *Context
+	cs[0].Do(func() {
+		cs[1].Do(func() { in = Current() })
+		back = Current()
+	})
+	if in != cs[1] || back != cs[0] {
+		t.Errorf("in Do the window is %p, and after it %p, want %p and %p", in, back, cs[1], cs[0])
+	}
+}

@@ -108,7 +108,8 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			if dy := intoView(r.Y, r.H, box.Y, box.H, o.Align) / k; dy != 0 {
 				off, total, view := v.bar()
 				ty := min(max(float32(off)+dy, 0), max(float32(total-view), 0))
-				e.scrollTo(p, 0, ty, a)
+				tx, _ := e.scrollOffset(x)
+				e.scrollTo(p, tx, ty, a)
 				r.Y -= (ty - float32(off)) * k
 			}
 			if o.NearestContainer {
@@ -280,6 +281,8 @@ func (e *engine) scrollToAt(id nodeID, x, y float32, a []Animation) {
 		e.stopWheel(id)
 		e.stopScroll(id)
 		j.jumpTo(float64(y))
+		ox, _ := e.scrollOffset(xe)
+		e.scrollStep(id, xe, x-ox, 0)
 		return
 	}
 	e.scrollTo(id, x, y, a)
@@ -305,13 +308,14 @@ func (e *engine) scrollOffset(xe *nodeExt) (x, y float32) {
 		return o.ownScroll()
 	}
 	if v := virtualList(xe); v != nil {
+		x, _ := sideLimits(v)
 		if g, ok := v.(interface{ glideOffset() (float64, bool) }); ok {
 			if off, active := g.glideOffset(); active {
-				return 0, float32(off)
+				return x, float32(off)
 			}
 		}
 		off, _, _ := v.bar()
-		return 0, float32(off)
+		return x, float32(off)
 	}
 	return xe.scroll.scrollX, xe.scroll.scrollY
 }
@@ -324,7 +328,7 @@ type ownScroller interface {
 }
 
 // scrollStep scrolls id by (dx, dy) on the way of a ScrollTo: a virtual
-// list by its wheel, down only.
+// list by its rows.
 func (e *engine) scrollStep(id nodeID, xe *nodeExt, dx, dy float32) {
 	if o, ok := xe.widget.(ownScroller); ok {
 		x, y := o.ownScroll()
@@ -334,6 +338,9 @@ func (e *engine) scrollStep(id nodeID, xe *nodeExt, dx, dy float32) {
 	if virtualList(xe) != nil {
 		if g, ok := xe.scroll.virt.(interface{ scrollFor(dy float32) }); ok && dy != 0 {
 			g.scrollFor(dy)
+		}
+		if g, ok := xe.scroll.virt.(interface{ sideFor(dx float32) }); ok {
+			g.sideFor(dx)
 		}
 		return
 	}

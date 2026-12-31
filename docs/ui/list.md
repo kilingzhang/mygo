@@ -278,7 +278,9 @@ wider than the list, it scrolls sideways too (the wheel sideways, or with
 Shift), and where they are not, they grow to its width. A header above the
 rows goes with them through `ScrollWith(el)`: give it `s.Overflow(s.Clip)`,
 so that what scrolls out of it does not show. `ScrollX()` says how far the
-rows scrolled. `ui.Table` does this for its columns.
+rows scrolled, and a `ScrollState` (`TrackScroll`) reads it in `X` and
+scrolls there. A finger scrolls them sideways as it does down. `ui.Table`
+does this for its columns.
 
 ```go
 head := ui.Row().Style(s.Overflow(s.Clip)).Children(titles)

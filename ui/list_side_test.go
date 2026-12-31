@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -245,5 +246,78 @@ func TestListSelectionColor(t *testing.T) {
 	tt.Focus("Colored")
 	if bg, _ := look(colored); bg != gray {
 		t.Errorf("with the focus, a row chosen in the colored list is on %v", bg)
+	}
+}
+
+// TestListSidewaysFollowsAFinger scrolls a list with rows wider than it
+// sideways with a finger, which a ScrollState reads, and which one that
+// goes down leaves where it is.
+func TestListSidewaysFollowsAFinger(t *testing.T) {
+	var st ScrollState
+	tt := NewTester(func() {
+		List(ints(50), self, textRow).RowHeight(20).RowWidth(700).
+			Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(&st)
+	}, 300, 200)
+	tt.e.enableTouch()
+	tt.Frame()
+	if st.MaxX() != 400 {
+		t.Fatalf("the rows go %v sideways, want 400", st.MaxX())
+	}
+	drag := func(from Point, dx, dy float32) {
+		tt.FingerDown(from)
+		for i := 1; i <= 8; i++ {
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(Point{from.X + dx*float32(i)/8, from.Y + dy*float32(i)/8})
+		}
+		tt.Advance(200 * time.Millisecond)
+		tt.FingerUp(Point{from.X + dx, from.Y + dy})
+		tt.Advance(time.Second)
+		tt.Frame()
+	}
+	drag(Point{250, 100}, -120, 0)
+	x := st.X()
+	if x < 80 || x > 120 || st.Y() != 0 {
+		t.Fatalf("a finger going 120 to the left scrolled to %v, %v", x, st.Y())
+	}
+	drag(Point{150, 150}, 0, -100)
+	if st.X() != x || st.Y() < 60 {
+		t.Errorf("a finger going up scrolled from %v to %v, %v", x, st.X(), st.Y())
+	}
+}
+
+// TestListSidewaysScrollTo has a ScrollState scroll a list sideways, at once
+// and gliding, and a list shown again start where it was.
+func TestListSidewaysScrollTo(t *testing.T) {
+	st, shown := NewScrollState(), NewSignal(true)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Show(shown.Get, func() {
+			l = List(ints(50), self, textRow).RowHeight(20).RowWidth(700)
+			l.Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(st)
+		})
+	}, 300, 200)
+	st.ScrollTo(150, 40)
+	tt.Frame()
+	if st.X() != 150 || st.Y() != 40 {
+		t.Fatalf("ScrollTo(150, 40) went to %v, %v", st.X(), st.Y())
+	}
+	l.ScrollTo(30, style.Start, Smooth)
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if st.X() != 150 || st.Y() != 600 {
+		t.Errorf("gliding to row 30 went to %v, %v, want 150, 600", st.X(), st.Y())
+	}
+	shown.Set(false)
+	tt.Frame()
+	shown.Set(true)
+	tt.Frame()
+	if l.ScrollX() != 150 || st.X() != 150 || st.Y() != 600 {
+		t.Errorf("shown again at %v, %v (rows at %v), want 150, 600", st.X(), st.Y(), l.ScrollX())
+	}
+	st.ScrollTo(0, 600, Smooth)
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if st.X() != 0 || st.Y() != 600 {
+		t.Errorf("gliding back sideways went to %v, %v, want 0, 600", st.X(), st.Y())
 	}
 }
