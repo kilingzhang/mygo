@@ -24,7 +24,9 @@ func (s sliderStep) describe(n *platform.AccessNode) { n.Step = float64(s) }
 // StepSlider returns a slider setting value to lo or a multiple of step
 // from it, up to hi, with a tick mark at each while they are few enough
 // to tell apart, as AppKit's sliders with tick marks: dragging snaps to
-// them, and the arrows step by step, Home and End to the ends.
+// them, and the arrows step by step, Home and End to the ends. As low as a
+// Slider, with s.Height(20), it has no room for the tick marks and leaves
+// them out.
 //
 //	ui.StepSlider(app.quality, 0, 100, 25).Label("Quality")
 func StepSlider(value *Signal[float64], lo, hi, step float64) Element {
@@ -120,7 +122,9 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 		}
 		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
 		p.Fill(fill, style.Palette.Accent, th/2)
-		paintTicks(p, r, ticks, y+knobH/2+4)
+		if at := y + knobH/2 + 4; at < r.Y+r.H {
+			paintTicks(p, r, ticks, at)
+		}
 		paintKnob(p, k, h)
 	})
 	Effect(func() {
@@ -431,7 +435,9 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		g := held.at(p, 150*time.Millisecond)
 		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
 		p.Fill(Rect{min(x0, x1), y - th/2, abs32(x1 - x0), th}, style.Palette.Accent, th/2)
-		paintTicks(p, r, ticks, y+knobH/2+4)
+		if at := y + knobH/2 + 4; at < r.Y+r.H {
+			paintTicks(p, r, ticks, at)
+		}
 		for k, x := range [2]float32{x0, x1} {
 			h := float32(0)
 			if k == heldK {

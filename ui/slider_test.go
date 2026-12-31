@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"hash/fnv"
+	"image"
 	"math"
 	"slices"
 	"testing"
@@ -89,6 +91,19 @@ func TestStepSlider(t *testing.T) {
 	}
 	if tickCount(0, 100, 25) != 5 || tickCount(0, 1, 0.01) != 0 || snap(0.30000000000000004, 0, 1, 0.1) != 0.3 {
 		t.Error("ticks or snapping")
+	}
+}
+
+// One as low as a Slider has no room for tick marks: it looks as a Slider.
+func TestStepSliderWithoutTicks(t *testing.T) {
+	look := func(view func(v *Signal[float64]) Element) *image.RGBA {
+		v := NewSignal(50.0)
+		return NewTester(func() { view(v).Style(style.Width(220), style.Height(20)) }, 300, 100).Image()
+	}
+	plain := look(func(v *Signal[float64]) Element { return Slider(v, 0, 100) })
+	stepped := look(func(v *Signal[float64]) Element { return StepSlider(v, 0, 100, 25) })
+	if !bytes.Equal(plain.Pix, stepped.Pix) {
+		t.Error("a stepped slider 20 high does not look as a Slider")
 	}
 }
 
