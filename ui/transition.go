@@ -151,6 +151,10 @@ type motionEngine interface {
 	// matrix is matrixOf for id, which has a motion state: moved by its
 	// Draggable and its Position track, scaled by its Size track.
 	matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool)
+	// goOn has id go to its style from look, as tr says; wouldExit reports
+	// whether it would go to its Exit as it left now (InPlaceOn).
+	goOn(e *engine, id nodeID, look *cstyle, tr *Transition)
+	wouldExit(e *engine, id nodeID) bool
 }
 
 // motionCode is the motionEngine.
@@ -170,6 +174,10 @@ func (motionCode) leave(e *engine, id nodeID) bool     { return e.leave(id) }
 func (motionCode) leaveLayer(e *engine, l *layer) bool { return e.leaveLayer(l) }
 
 func (motionCode) revive(e *engine, id nodeID) { e.revive(id) }
+func (motionCode) goOn(e *engine, id nodeID, look *cstyle, tr *Transition) {
+	e.animate(id, look, e.style(id), tr)
+}
+func (motionCode) wouldExit(e *engine, id nodeID) bool { return e.wouldExit(id) }
 func (motionCode) placed(e *engine, l *layer)  { e.flipEnter(l) }
 
 func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {

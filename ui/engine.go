@@ -579,6 +579,8 @@ type engine struct {
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture
+	// takes is the part being made anew in place (InPlaceOn), nil for none.
+	takes *takeover
 	// looked is the source of the value dragged whose copy paints now
 	// with its DragLook, which look is, merged over its style
 	// (paintStyle); 0 for none.

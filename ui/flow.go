@@ -226,7 +226,7 @@ func Dynamic(fn func()) {
 // A key Go can't compare, as a slice in an any, or one not equal to
 // itself, as a NaN, is the same key as another printing the same.
 func DynamicOn[K comparable](key func() K, fn func(K)) {
-	dynamicOnKey(key, fn, sameDynamicKey[K])
+	dynamicOnKey(key, fn, sameDynamicKey[K], false)
 }
 
 // DynamicOnFunc is DynamicOn for keys == does not compare, as a slice of
@@ -242,7 +242,7 @@ func DynamicOnFunc[K any](key func() K, fn func(K), equal func(a, b K) bool) {
 		// What equal reads is not what key does.
 		same = func(a, b K) bool { return reactive.Untrack(func() bool { return equal(a, b) }) }
 	}
-	dynamicOnKey(key, fn, same)
+	dynamicOnKey(key, fn, same, false)
 }
 
 // dynamicOnKey is DynamicOn with same telling a key unchanged, or with a
@@ -251,7 +251,7 @@ func DynamicOnFunc[K any](key func() K, fn func(K), equal func(a, b K) bool) {
 // where a Memo[K] was stenciled for each (a few KB of code and tables a
 // type, and apps key remade parts by small structs of what they depend
 // on, dozens of types).
-func dynamicOnKey[K any](key func() K, fn func(K), same func(a, b K) bool) {
+func dynamicOnKey[K any](key func() K, fn func(K), same func(a, b K) bool, inPlace bool) {
 	var last K
 	read, flip := false, false
 	var keyed func(d *dynamic)
@@ -269,7 +269,7 @@ func dynamicOnKey[K any](key func() K, fn func(K), same func(a, b K) bool) {
 			last, read, flip = k, true, !flip
 		}
 		return flip
-	}, func() { fn(last) }, keyed)
+	}, func() { fn(last) }, keyed, inPlace)
 }
 
 // dynamicOn is DynamicOn over a value that key flips for each key it
@@ -277,8 +277,9 @@ func dynamicOnKey[K any](key func() K, fn func(K), same func(a, b K) bool) {
 // from the one it holds, so a flip is a change and the same value none.
 // run makes the elements given the last key, and keyed logs it where the
 // engine counts remakes.
-func dynamicOn(key func() bool, run func(), keyed func(d *dynamic)) {
+func dynamicOn(key func() bool, run func(), keyed func(d *dynamic), inPlace bool) {
 	d := newDynamic(false)
+	d.inPlace = inPlace
 	m := reactive.NewMemo(key)
 	d.effect = reactive.NewEffect(func() {
 		if d.stopped() {
@@ -305,6 +306,9 @@ type dynamic struct {
 	// always in builds without the inspector (mygo_noinspector).
 	rk      *remakeDyn
 	tracked bool
+	// inPlace has what is made take over from what showed (InPlaceOn), and
+	// waits says it waits for the pointer to let go of it.
+	inPlace, waits bool
 }
 
 // newDynamic makes a Dynamic's group where the view is, tracking what its
@@ -356,6 +360,14 @@ func (d *dynamic) run(fn func()) {
 	c, id := d.c, d.id
 	e := c.e
 	mount := d.shown == nil
+	var over *takeover
+	if d.inPlace && !mount {
+		if d.held() {
+			d.wait(fn)
+			return
+		}
+		over = d.takeOver()
+	}
 	if inspectorBuilt && d.rk != nil {
 		d.rk.log.starting(d)
 	}
@@ -404,10 +416,10 @@ func (d *dynamic) run(fn func()) {
 	if g == id {
 		d.enter(o, func() { c.in(id, 0, fn) })
 	} else {
-		r, b := e.replacing, e.building
-		e.replacing, e.building = id, g
+		r, b, t := e.replacing, e.building, e.takes
+		e.replacing, e.building, e.takes = id, g, over
 		func() {
-			defer func() { e.replacing, e.building = r, b }()
+			defer func() { e.replacing, e.building, e.takes = r, b, t }()
 			d.enter(o, func() { c.in(g, 0, fn) })
 		}()
 	}
@@ -420,6 +432,9 @@ func (d *dynamic) run(fn func()) {
 				old.Dispose()
 			}
 			return
+		}
+		if over != nil {
+			over.built(g)
 		}
 		// What showed goes, after its Exit if it has one, and what
 		// fn made takes its place. It leaves before its owner's cleanups
@@ -435,7 +450,11 @@ func (d *dynamic) run(fn func()) {
 					if inspectorBuilt && d.rk != nil {
 						d.rk.log.leaving(d, k)
 					}
-					e.depart(k)
+					if over != nil && over.took(k) {
+						e.remove(k)
+					} else {
+						e.depart(k)
+					}
 				}
 				k = next
 			}
@@ -450,6 +469,9 @@ func (d *dynamic) run(fn func()) {
 			k = next
 		}
 		e.remove(g)
+		if over != nil {
+			over.placed()
+		}
 	})
 	if inspectorBuilt && d.rk != nil {
 		d.rk.log.ran(d, mount)

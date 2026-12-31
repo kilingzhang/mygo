@@ -1,0 +1,200 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+)
+
+// A part made anew in place goes on from what showed: where it scrolled, a
+// press on it, its colors on their way, with no Enter played again.
+func TestInPlaceGoesOn(t *testing.T) {
+	version := NewSignal(0)
+	clicks := 0
+	entered := style.Opacity(0)
+	var row, button, scroll Element
+	fade := Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}, Colors: true, Opacity: true})
+	tt := NewTester(func() {
+		Column().Style(style.Width(300), style.Height(300)).Children(func() {
+			InPlaceOn(version.Get, func(v int) {
+				row = Row().Key("row").Style(style.Width(300), style.Height(50), fade, style.Enter(entered), style.Background(style.RGB(uint8(v)*200, 0, 0)))
+				button = ButtonBase().Key("button").Style(style.Width(100), style.Height(40)).OnClick(func() { clicks++ })
+				scroll = ScrollView().Style(style.Width(300), style.Height(100)).Children(func() {
+					for range 20 + v {
+						Box().Style(style.Width(10), style.Height(50))
+					}
+				})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	b := scroll.Bounds()
+	tt.Scroll(Point{X: b.X + 5, Y: b.Y + 5}, 0, 120)
+	tt.Advance(2 * time.Second)
+	_, was, _, _, _ := tt.e.scrollLimits(scroll.node())
+	if was == 0 {
+		t.Fatal("it did not scroll")
+	}
+	at := button.Bounds()
+	tt.PressButton(Point{X: at.X + 5, Y: at.Y + 5}, 0, 1)
+	old := button.node()
+	version.Set(1)
+	tt.Frame()
+	if button.node() == old || button.node() == 0 {
+		t.Fatal("the part was not made anew")
+	}
+	if _, y, _, _, _ := tt.e.scrollLimits(scroll.node()); y != was {
+		t.Errorf("scrolled to %v, want %v as before", y, was)
+	}
+	if o := shownAt(tt, row); o != 1 {
+		t.Errorf("the row enters again: opacity %v", o)
+	}
+	tt.Advance(500 * time.Millisecond)
+	if c := tt.e.paintStyle(row.node()).Background; c.R < 80 || c.R > 120 {
+		t.Errorf("half way its background is %v, want about 100 red", c)
+	}
+	tt.Release(Point{X: at.X + 5, Y: at.Y + 5})
+	if clicks != 1 {
+		t.Errorf("%d clicks of a press the part was made anew in, want 1", clicks)
+	}
+}
+
+// What is new in a part comes in, what is gone leaves, and what stays does
+// neither.
+func TestInPlaceEntersAndExits(t *testing.T) {
+	names := NewSignal("a b")
+	fade := Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}, Opacity: true})
+	els := map[string]Element{}
+	tt := NewTester(func() {
+		Column().Children(func() {
+			InPlaceOn(names.Get, func(n string) {
+				Column().Children(func() {
+					for _, name := range strings.Fields(n) {
+						els[name] = Text(name).Key(name).Style(style.Height(20), fade, style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+					}
+				})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	a := els["a"]
+	names.Set("b c")
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	shows := func(name string) float32 { return shownAt(tt, els[name]) }
+	if o := shows("b"); o != 1 {
+		t.Errorf("b, which stays, shows at %v", o)
+	}
+	if o := shows("c"); o < 0.4 || o > 0.6 {
+		t.Errorf("c, which came, shows at %v, want about half", o)
+	}
+	if a.node() == 0 || shownAt(tt, a) < 0.4 || shownAt(tt, a) > 0.6 {
+		t.Error("a does not leave as its Exit says")
+	}
+	tt.Advance(time.Second)
+	if a.node() != 0 {
+		t.Error("a is still there")
+	}
+}
+
+// A menu opened in a part stays open as the part is made anew: it does not
+// come in again, and what was typed in it goes on.
+func TestInPlaceKeepsLayers(t *testing.T) {
+	version, open, text := NewSignal(0), NewSignal(false), NewSignal("")
+	var panel Element
+	tt := NewTester(func() {
+		Column().Children(func() {
+			InPlaceOn(version.Get, func(v int) {
+				button := ButtonBase().Key("open").Style(style.Width(50), style.Height(20)).OnClick(func() { open.Set(true) })
+				PopoverBase(button, open, func(p Element) {
+					panel = p
+					p.Style(style.Width(100), style.Height(80), Animate(&Transition{Animation: Animation{Duration: time.Second}, Opacity: true}), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+					TextInputBase(text).Key("find").Style(style.Width(80), style.Height(20)).AutoFocus()
+				})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	open.Set(true)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Type("ab")
+	was := panel.node()
+	version.Set(1)
+	tt.Frame()
+	if panel.node() == was {
+		t.Fatal("the part was not made anew")
+	}
+	if n := len(tt.e.layers); n != 1 {
+		t.Errorf("%d layers, want the one", n)
+	}
+	if o := shownAt(tt, panel); o != 1 {
+		t.Errorf("the menu comes in again: opacity %v", o)
+	}
+	tt.Type("c")
+	if text.Get() != "abc" {
+		t.Errorf("typed %q, want abc", text.Get())
+	}
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if n := len(tt.e.layers); n != 0 {
+		t.Errorf("%d layers once closed", n)
+	}
+}
+
+// A part waits while something in it follows the pointer, and hovering it
+// tells what is around it nothing.
+func TestInPlaceWaitsAndHovers(t *testing.T) {
+	version := NewSignal(0)
+	made, moves := 0, 0
+	var around, over []bool
+	var knob Element
+	tt := NewTester(func() {
+		Column().Style(style.Width(200), style.Height(200)).OnHover(func(in bool) { around = append(around, in) }).Children(func() {
+			InPlaceOn(version.Get, func(v int) {
+				made++
+				knob = Box().Style(style.Width(100), style.Height(100)).OnHover(func(in bool) { over = append(over, in) }).
+					OnPointer(func(ev PointerEvent) {
+						if ev.Kind == PointerMove {
+							moves++
+						}
+					})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	tt.MoveTo(Point{X: 10, Y: 10})
+	tt.Frame()
+	version.Set(1)
+	tt.Frame()
+	tt.Frame()
+	if made != 2 || len(around) != 1 || len(over) != 2 || !over[1] {
+		t.Errorf("made %d times, around hears %v, it hears %v", made, around, over)
+	}
+	tt.PressButton(Point{X: 10, Y: 10}, 0, 1)
+	version.Set(2)
+	tt.Frame()
+	tt.MoveTo(Point{X: 20, Y: 20})
+	if made != 2 || moves != 1 {
+		t.Errorf("while dragged made %d times, heard %d moves", made, moves)
+	}
+	tt.Release(Point{X: 20, Y: 20})
+	tt.Frame()
+	tt.Frame()
+	if made != 3 {
+		t.Errorf("made %d times once let go, want 3", made)
+	}
+	_ = knob
+}
+
+func shownAt(tt *Tester, el Element) float32 {
+	if o, ok := tt.e.paintStyle(el.node()).Opacity.Value(); ok {
+		return o
+	}
+	return 1
+}

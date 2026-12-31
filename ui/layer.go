@@ -77,6 +77,9 @@ type layer struct {
 	// go to their Exit (transition.go): it takes no input, and goes once
 	// they left.
 	ghost bool
+	// quiet says it closes with nothing to see: another one takes over from
+	// it (InPlaceOn).
+	quiet bool
 	// muted says the layer is hidden, as what it was opened from is
 	// (syncLayers), and mutedFlags are the flags taking input it gave up
 	// meanwhile.
@@ -180,7 +183,7 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	if l.open || e.closed {
 		return
 	}
-	l.open, l.gone, l.mirrored = true, false, [2]bool{}
+	l.open, l.gone, l.quiet, l.mirrored = true, false, false, [2]bool{}
 	l.root = e.alloc(kindBox)
 	l.ret, l.retGen = e.focused, e.n(e.focused).gen
 	if l.anchor != 0 {
@@ -198,7 +201,10 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	e.wake()
 	l.owner = reactive.NewRoot()
 	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}
+	stays, instant := e.takes != nil && e.takes.opening(l), e.instant
+	e.instant = instant || stays
 	l.owner.Run(func() { c.in(l.root, 0, func() { fn(root) }) })
+	e.instant = instant
 	if l.panel == 0 && l.flags&layerFill == 0 {
 		l.panel = l.root
 	}
@@ -241,7 +247,7 @@ func (e *engine) popLayer(l *layer) {
 	var leaving bool
 	func() {
 		defer owner.Dispose()
-		if slices.Index(e.layers, l) >= 0 && e.motion != nil {
+		if slices.Index(e.layers, l) >= 0 && e.motion != nil && !l.quiet {
 			leaving = e.motion.leaveLayer(e, l)
 		}
 	}()
@@ -278,7 +284,7 @@ func (e *engine) popLayer(l *layer) {
 	}
 	e.restack = true
 	e.wake()
-	if had || l.flags&layerModal != 0 && e.focused == 0 {
+	if (had || l.flags&layerModal != 0 && e.focused == 0) && !l.quiet {
 		if e.alive(l.ret, l.retGen) && e.shown(l.ret) {
 			e.setFocus(l.ret, visible)
 		} else {
