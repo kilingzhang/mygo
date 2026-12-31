@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 	"weak"
@@ -248,5 +249,35 @@ func TestClosedWindowTextHandles(t *testing.T) {
 			}()
 			fn()
 		}()
+	}
+}
+
+// A Tester left open is closed once nothing holds it, as another is made:
+// what its view follows lives on, and no longer runs its bindings.
+func TestLostTesterCloses(t *testing.T) {
+	living, runs, gone := NewSignal(0), 0, false
+	func() {
+		tt := NewTester(func() {
+			OnCleanup(func() { gone = true })
+			Text(func() string { runs++; return strconv.Itoa(living.Get()) })
+		}, 100, 100)
+		living.Set(1)
+		tt.Frame()
+	}()
+	for range 50 {
+		runtime.GC()
+		time.Sleep(time.Millisecond)
+		NewTester(func() {}, 10, 10).Close()
+		if gone {
+			break
+		}
+	}
+	if !gone {
+		t.Fatal("the window is open still")
+	}
+	was := runs
+	living.Set(2)
+	if runs != was {
+		t.Error("the closed window follows the signal")
 	}
 }

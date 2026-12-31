@@ -891,7 +891,8 @@ func (e *engine) track(p Point) {
 func (e *engine) rehover() {
 	e.hoverMoved = e.moved
 	e.hitDirty = false
-	if e.pointerIn && e.pressed == 0 {
+	if e.pointerIn && e.pressed == 0 && (e.gesture == nil || !e.gesture.dragging()) {
+		// What a value is dragged over does not light up, as it moves too.
 		e.hoverAt(e.pointer)
 	}
 	if e.hoverLost {

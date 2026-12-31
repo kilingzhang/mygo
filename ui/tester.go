@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/platform"
@@ -41,6 +43,8 @@ type Tester struct {
 	// (UsePointer).
 	ptr      PointerType
 	pressure float32
+	// lost closes the window once nothing holds the Tester (lostTesters).
+	lost runtime.Cleanup
 }
 
 // testHost is a Tester's window.
@@ -240,6 +244,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 // newTester makes every Tester: setup changes the window's host first, and
 // o are the window's settings from the first frame (NewTesterWith).
 func newTester(setup func(h *testHost), view func(), width, height float32, o TesterOptions) *Tester {
+	closeLostTesters()
 	watchGraph()
 	treeHook.Do(func() {
 		// The module's own tests read the nodes the backends get.
@@ -281,6 +286,12 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		t.now = o.Now
 	}
 	h.clock = t.now
+	t.lost = runtime.AddCleanup(t, func(e weak.Pointer[engine]) {
+		lostTesters.Lock()
+		defer lostTesters.Unlock()
+		lostTesters.engines = append(lostTesters.engines, e)
+		lostTesters.some.Store(true)
+	}, weak.Make(e))
 	if o.Preferences != (Preferences{}) {
 		e.setPreferences(o.Preferences)
 	}
@@ -299,6 +310,32 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		t.Frame()
 	}
 	return t
+}
+
+// lostTesters are the windows of Testers that nothing holds any more and that
+// no test closed. A view that follows a signal living on, as one of the app's
+// package, keeps its window: every write went on to the windows of all the
+// tests before.
+var lostTesters struct {
+	sync.Mutex
+	engines []weak.Pointer[engine]
+	some    atomic.Bool
+}
+
+// closeLostTesters closes them, on the goroutine of the tests.
+func closeLostTesters() {
+	if !lostTesters.some.Swap(false) {
+		return
+	}
+	lostTesters.Lock()
+	lost := lostTesters.engines
+	lostTesters.engines = nil
+	lostTesters.Unlock()
+	for _, w := range lost {
+		if e := w.Value(); e != nil {
+			e.close()
+		}
+	}
 }
 
 // mountTester runs a Tester's view, for its first frame.
@@ -437,6 +474,7 @@ func (t *Tester) Remakes() []Remake {
 // on by 16 ms: a drag of five moves takes 80 ms, which a velocity
 // measured from it reflects.
 func (t *Tester) Frame() {
+	closeLostTesters()
 	t.stateMayHaveChanged()
 	t.frameAt(t.now.Add(refresh))
 }
@@ -1004,9 +1042,11 @@ func (t *Tester) CloseMenu() {
 // and its layers made is disposed of, and the window stops following the
 // app's language. A test closes its Tester as it ends,
 // t.Cleanup(tt.Close), to free it at once, where the view holds on to
-// something that lives on, as a signal of the app's. The Tester is not
+// something that lives on, as a signal of the app's; one left open that
+// nothing holds is closed as another draws. The Tester is not
 // used after.
 func (t *Tester) Close() {
+	t.lost.Stop()
 	t.e.close()
 	t.h.last = nil
 	t.h.damage = nil

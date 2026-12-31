@@ -546,6 +546,7 @@ func (d *dragger) end(a *valueDrag) {
 	if !e.closed {
 		e.wake()
 		e.mark(e.root, dirtyPaint)
+		e.hitDirty = true // the pointer hovers again
 	}
 }
 

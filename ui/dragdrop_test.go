@@ -425,3 +425,39 @@ func TestListDragLabelOneLine(t *testing.T) {
 		t.Errorf("the label is %d DIPs high, more than a line", h)
 	}
 }
+
+// What a value is dragged over does not hover, also as what a frame shows
+// anew comes under the pointer, and hovers once the drag ended there.
+func TestDragOverDoesNotHover(t *testing.T) {
+	for _, end := range []string{"release", "escape"} {
+		note, over := NewSignal(false), false
+		tt := NewTester(func() {
+			Column().Children(func() {
+				tcBox("Card", 100, 40).Drag("card")
+				Show(note.Get, func() { tcBox("Note", 100, 20) })
+				tcBox("Target", 100, 80).OnHover(func(in bool) { over = in }).
+					OnDragOver(func(_ string, in bool) { note.Set(in) }).OnDrop(func(string, Point) {})
+			})
+		}, 300, 300)
+		at := Point{50, 100}
+		tt.Press(Point{50, 20}, 0)
+		tt.MoveTo(Point{50, 60})
+		tt.MoveTo(at)
+		tt.Frame()
+		if !note.Peek() {
+			t.Fatal("the target does not take the value")
+		}
+		if over {
+			t.Error("the target hovers under the value dragged")
+		}
+		if end == "escape" {
+			tt.Key(0, KeyEscape)
+		} else {
+			tt.Release(at)
+		}
+		tt.Frame()
+		if !over {
+			t.Errorf("after %s the pointer hovers nothing", end)
+		}
+	}
+}
