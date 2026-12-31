@@ -269,7 +269,8 @@ func (st *viewState) findInLines(ch *codeChunk, lines []string, spans []ui.Span)
 				if len(cur.spans) > 0 {
 					pieces = append(pieces, cur)
 				}
-				pieces = append(pieces, &codePiece{lead: f.Lead})
+				lead := f.Lead(st.th.em(st.th.CodeSize))
+				pieces = append(pieces, &codePiece{lead: &lead})
 				cur = &codePiece{spans: []ui.Span{{Text: string(linkIconJoiner)}}}
 				ch.leads = append(ch.leads, runes)
 				runes += leadRunes

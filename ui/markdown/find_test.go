@@ -90,7 +90,7 @@ var colorLike = regexp.MustCompile(`#[0-9a-f]{6}\b`)
 func swatches(text string) []Found {
 	var out []Found
 	for _, m := range colorLike.FindAllStringIndex(text, -1) {
-		out = append(out, Found{Start: m[0], End: m[1], Lead: &InlineObject{Width: 10, Height: 10},
+		out = append(out, Found{Start: m[0], End: m[1], Lead: func(size float32) InlineObject { return InlineObject{Width: size, Height: size} },
 			Look: style.Of(style.TextColor(style.Hex(text[m[0]:m[1]])), style.DottedUnderline(true))})
 	}
 	return out

@@ -18,10 +18,10 @@ type Found struct {
 	Dest string
 	// Object, when set, shows in place of the part, which it copies as.
 	Object *InlineObject
-	// Lead, when set, shows before the part, on the line of its first word,
-	// and copies as nothing: the color before #ff8800. In a link, it is a
-	// part of it.
-	Lead *InlineObject
+	// Lead, when set, makes what shows before the part, on the line of its
+	// first word, from the size of the part's text in DIPs: the color before
+	// #ff8800. It copies as nothing, and is a part of a link.
+	Lead func(size float32) InlineObject
 	// Look is the look of the part over that of the text around it, or of a
 	// link: what a Span's Style may be, as a color, a ground that hugs it or
 	// dots under it.
@@ -100,11 +100,14 @@ func (sb *spanBuilder) addCode(text string, src, end int, exact bool, s spanStyl
 
 // addLead adds what shows before a found part, from no source, so that it
 // copies as nothing.
-func (sb *spanBuilder) addLead(o InlineObject, src int, s spanStyle) {
-	s.look = style.Attr{}
+func (sb *spanBuilder) addLead(make func(size float32) InlineObject, src int, s spanStyle) {
+	size := sb.objectSize(s)
+	if s.code {
+		size *= sb.th.InlineCodeSize
+	}
 	plain := s
-	plain.code = false
-	sb.addObject(o, src, src, plain, sb.objectSize(s))
+	plain.look, plain.code = style.Attr{}, false
+	sb.addObject(make(size), src, src, plain, size)
 	sb.addSpan(string(linkIconJoiner), src, src, false, plain, 1)
 }
 
@@ -158,7 +161,7 @@ func (sb *spanBuilder) addFound(text string, src, end int, exact bool, s spanSty
 			sb.inLink(&in, dest, func() {
 				if sb.at == sb.found[k].from {
 					if lead := sb.found[k].Lead; lead != nil {
-						sb.addLead(*lead, src, cs)
+						sb.addLead(lead, src, cs)
 					} else {
 						sb.addLinkIcon(&in, cs)
 					}
@@ -169,7 +172,7 @@ func (sb *spanBuilder) addFound(text string, src, end int, exact bool, s spanSty
 			cs := s
 			cs.look = sb.found[k].Look
 			if lead := sb.found[k].Lead; lead != nil && sb.at == sb.found[k].from {
-				sb.addLead(*lead, src, cs)
+				sb.addLead(lead, src, cs)
 			}
 			sb.addFading(part, src, partEnd, exact, cs)
 		default:
