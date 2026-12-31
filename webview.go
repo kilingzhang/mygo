@@ -187,8 +187,8 @@ func (v *WebView) IsDestroyed() bool { return v.w.destroyed.Load() }
 // once destroyed or for the content of another window, which is logged
 // once. Main thread only.
 func (v *WebView) SurfaceWebView(conn *surface.Conn) platform.WebView {
-	if v == nil {
-		return nil
+	if v == nil || v.w == nil {
+		return nil // as the zero one, which stands for a page in an app's tests
 	}
 	n, ok := v.w.native.(*webViewNative)
 	if !ok {
