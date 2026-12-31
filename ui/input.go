@@ -1067,6 +1067,8 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	for focus != 0 && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
 		focus = e.n(focus).parent
 	}
+	// The focus moving may have a part made anew (InPlaceOn).
+	defer e.carry(&target)()
 	// A press in a layer that keeps the focus, as a combobox's options,
 	// or on what keeps it, leaves it where it is.
 	keep := false
@@ -1242,6 +1244,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	if button >= 0 && button < len(e.pressClicks) {
 		clicks = e.pressClicks[button]
 	}
+	defer e.carry(&id)()
 	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && !e.disabledIn(id, 0) && e.shown(id) {

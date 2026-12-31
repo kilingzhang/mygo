@@ -198,3 +198,34 @@ func shownAt(tt *Tester, el Element) float32 {
 	}
 	return 1
 }
+
+// A press that has its part made anew, as it takes the focus from a text input
+// or by its own handler, clicks what took over.
+func TestInPlacePressThatMakesItAnew(t *testing.T) {
+	for name, press := range map[string]bool{"by the focus": false, "by its handler": true} {
+		t.Run(name, func(t *testing.T) {
+			round, clicked, text := NewSignal(0), 0, NewSignal("")
+			again := func() { round.Set(round.Peek() + 1) }
+			tt := NewTester(func() {
+				Column().Children(func() {
+					TextInput(text).OnFocus(func(bool) { again() })
+					InPlaceOn(round.Get, func(n int) {
+						b := ButtonBase().Label("Go").Style(style.Width(80), style.Height(30))
+						if press {
+							b.OnPointer(func(ev PointerEvent) { again() })
+						}
+						b.OnClick(func() { clicked++ })
+					})
+				})
+			}, 200, 200)
+			tt.ClickAt(Point{X: 20, Y: 10})
+			was := round.Peek()
+			if err := tt.Click("Go"); err != nil {
+				t.Fatal(err)
+			}
+			if clicked != 1 || round.Peek() == was {
+				t.Fatalf("clicked %d times, made anew %d times", clicked, round.Peek()-was)
+			}
+		})
+	}
+}

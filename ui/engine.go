@@ -581,6 +581,9 @@ type engine struct {
 	gesture pointerGesture
 	// takes is the part being made anew in place (InPlaceOn), nil for none.
 	takes *takeover
+	// carried are the elements an input event holds while handlers run
+	// (carry).
+	carried []*nodeID
 	// looked is the source of the value dragged whose copy paints now
 	// with its DragLook, which look is, merged over its style
 	// (paintStyle); 0 for none.

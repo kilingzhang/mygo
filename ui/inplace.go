@@ -168,18 +168,33 @@ func (t *takeover) built(g nodeID) {
 			}
 		}
 	}
-	if e.pressed != 0 {
-		for _, p := range t.pairs {
-			if p.was == e.pressed {
-				e.pressed = p.now
-				e.setState(p.now, statePressed, true)
-				if e.countAt == p.was {
-					e.countAt = p.now
-				}
-				break
+	for _, p := range t.pairs {
+		if p.was == e.pressed {
+			e.pressed = p.now
+			e.setState(p.now, statePressed, true)
+		}
+		if p.was == e.spaceHeld {
+			e.spaceHeld = p.now
+			e.setState(p.now, statePressed, true)
+		}
+		if p.was == e.countAt {
+			e.countAt = p.now
+		}
+		for _, id := range e.carried {
+			if *id == p.was {
+				*id = p.now
 			}
 		}
 	}
+}
+
+// carry has ids, held while handlers run, go over to what takes over from
+// them if a handler has their part made anew, until the function it returns is
+// called.
+func (e *engine) carry(ids ...*nodeID) (done func()) {
+	n := len(e.carried)
+	e.carried = append(e.carried, ids...)
+	return func() { e.carried = e.carried[:n] }
 }
 
 func (e *engine) widgetOf(id nodeID) any {
