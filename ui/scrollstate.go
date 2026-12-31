@@ -15,7 +15,11 @@ import (
 //	feed := ui.NewScrollState()
 //	ui.ScrollView().TrackScroll(feed).Children(posts)
 //	ui.Show(func() bool { return feed.Y() > 200 }, backToTop)
+//
+// The zero value is a container scrolled to its start as well, for a field
+// of the app's own state. A state in use must not be copied.
 type ScrollState struct {
+	// place, scrolling and target are made when first used (signals).
 	place     *reactive.Signal[scrollPlace]
 	scrolling *reactive.Signal[bool]
 	// target is where the last ScrollTo goes, while it waits for the
@@ -60,34 +64,38 @@ type scrollTarget struct {
 }
 
 // NewScrollState returns the state of a container scrolled to its start.
-func NewScrollState() *ScrollState {
-	return &ScrollState{
-		place:     reactive.NewSignal(scrollPlace{}),
-		scrolling: reactive.NewSignal(false),
+func NewScrollState() *ScrollState { return new(ScrollState).signals() }
+
+// signals returns the state with its signals made, as a zero one has none.
+func (s *ScrollState) signals() *ScrollState {
+	if s.place == nil {
+		s.place = reactive.NewSignal(scrollPlace{})
+		s.scrolling = reactive.NewSignal(false)
 		// ScrollTo may be called as a view builds, as it was before it
 		// kept its target.
-		target: reactive.NewSignal(scrollTarget{}).OwnedWrite(),
+		s.target = reactive.NewSignal(scrollTarget{}).OwnedWrite()
 	}
+	return s
 }
 
 // X and Y return how far the content is scrolled from its start, in
 // DIPs, as the last frame showed it: right to left (Direction), X is how
 // far it is scrolled right from its start at the right. A List's Y is as
 // far down as the heights of its rows known put its view.
-func (s *ScrollState) X() float32 { return s.place.Get().x }
+func (s *ScrollState) X() float32 { return s.signals().place.Get().x }
 
 // Y returns how far the content is scrolled down from its top.
-func (s *ScrollState) Y() float32 { return s.place.Get().y }
+func (s *ScrollState) Y() float32 { return s.signals().place.Get().y }
 
 // MaxX and MaxY return as far as X and Y go, as the content was laid
 // out: Y is MaxY at the end.
-func (s *ScrollState) MaxX() float32 { return s.place.Get().maxX }
+func (s *ScrollState) MaxX() float32 { return s.signals().place.Get().maxX }
 
 // MaxY returns as far as Y goes.
-func (s *ScrollState) MaxY() float32 { return s.place.Get().maxY }
+func (s *ScrollState) MaxY() float32 { return s.signals().place.Get().maxY }
 
 // Scrolling reports whether a ScrollTo with an Animation is on its way.
-func (s *ScrollState) Scrolling() bool { return s.scrolling.Get() }
+func (s *ScrollState) Scrolling() bool { return s.signals().scrolling.Get() }
 
 // Target returns where the last ScrollTo goes, as it asked, while it is
 // on its way: while it waits for the container to lay out, as on a page
@@ -102,7 +110,7 @@ func (s *ScrollState) Scrolling() bool { return s.scrolling.Get() }
 //		x, y = s.X(), s.Y()
 //	}
 func (s *ScrollState) Target() (x, y float32, ok bool) {
-	t := s.target.Get()
+	t := s.signals().target.Get()
 	return t.x, t.y, t.on
 }
 
@@ -117,7 +125,7 @@ func (s *ScrollState) ScrollTo(x, y float32, a ...Animation) {
 		panic("ui: ScrollTo to NaN")
 	}
 	s.want, s.wantAt, s.wantA, s.wantRow = true, [2]float32{x, y}, a, false
-	s.target.Set(scrollTarget{x, y, true})
+	s.signals().target.Set(scrollTarget{x, y, true})
 	if id := s.el.node(); id != 0 {
 		s.el.c.e.mark(id, dirtyPaint)
 	}
@@ -134,7 +142,7 @@ func (el Element) TrackScroll(s *ScrollState) Element {
 		return el
 	}
 	e := el.c.e
-	s.el = el
+	s.signals().el = el
 	if !s.want {
 		if p := s.place.Peek(); p.x != 0 || p.y != 0 {
 			s.want, s.wantAt, s.wantA = true, [2]float32{p.x, p.y}, nil

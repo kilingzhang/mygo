@@ -53,6 +53,37 @@ func TestTrackScrollReads(t *testing.T) {
 	}
 }
 
+// A zero state, as a field of an app's own struct, is one like
+// NewScrollState's: what reads it before it is bound follows it, and a
+// ScrollTo before that waits for the container.
+func TestTrackScrollZeroState(t *testing.T) {
+	var app struct{ feed, log ScrollState }
+	var seen []float32
+	var feed, log Element
+	app.log.ScrollTo(0, 300)
+	if x, y, ok := app.log.Target(); !ok || x != 0 || y != 300 {
+		t.Fatalf("before it is bound: target %v, %v, %v", x, y, ok)
+	}
+	tt := trackTester(&app.feed, &feed, func() { Effect(func() { seen = append(seen, app.feed.Y()) }) })
+	tt.Frame()
+	tt.Scroll(Point{50, 50}, 0, 120)
+	tt.Frame()
+	if y := app.feed.Y(); y == 0 || seen[len(seen)-1] != y {
+		t.Fatalf("scrolled to %v, an effect saw %v", y, seen)
+	}
+	runs := len(seen)
+	app.feed.ScrollTo(0, app.feed.Y())
+	tt.Frame()
+	if len(seen) != runs {
+		t.Fatalf("a frame that scrolled nothing woke what reads Y: %v", seen[runs:])
+	}
+	tt = trackTester(&app.log, &log)
+	tt.Frame()
+	if app.log.Y() != 300 || app.log.Scrolling() {
+		t.Fatalf("scrolled before it was bound: %v, not 300", app.log.Y())
+	}
+}
+
 func TestTrackScrollAnimates(t *testing.T) {
 	s := NewScrollState()
 	var view Element
