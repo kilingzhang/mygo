@@ -117,13 +117,34 @@ func Image(url string, o ...Options) ui.Element {
 // it in some other way, as a ui.Avatar. A picture that fails to come is
 // asked for again a while after, as long as the view lasts.
 func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
+	p := Follow(url, o...)
+	return ui.NewMemo(func() ui.ImageSource { return p.Get().Source })
+}
+
+// Picture is a picture on its way.
+type Picture struct {
+	// Source is nil until the picture comes.
+	Source ui.ImageSource
+	// Err is what went wrong the last time it was asked for, until it comes.
+	Err error
+}
+
+func (p Picture) same(q Picture) bool {
+	return p.Source == q.Source && (p.Err == nil) == (q.Err == nil) && (p.Err == nil || p.Err.Error() == q.Err.Error())
+}
+
+// Follow is Load for a view that says so when the picture does not come:
+//
+//	pic := netimage.Follow(url)
+//	ui.Show(func() bool { return pic.Get().Err != nil }, func() { ui.Text("No picture") })
+func Follow(url string, o ...Options) ui.Reader[Picture] {
 	c := ui.Current()
 	maxSide := 0
 	if len(o) > 0 {
 		maxSide = o[0].MaxSide
 	}
 	k := side(maxSide)
-	var out *ui.Signal[ui.ImageSource]
+	var out *ui.Signal[Picture]
 	w := &waiter{}
 	alive := true
 	retry := func() {} // cancels the next ask
@@ -148,9 +169,8 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 		// another view asked again, the new one replaces it.
 		retry()
 		retry = func() {}
-		if src != nil {
-			out.Set(src)
-		} else {
+		out.Set(Picture{src, err})
+		if src == nil {
 			failed(err)
 		}
 	}
@@ -158,7 +178,7 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 	// The first ask, as the view is made, gives the signal its value: a
 	// picture in the cache shows at once.
 	src, _, err := shared.request(url, k, w)
-	out = ui.NewSignal(src)
+	out = ui.NewSignalFunc(Picture{src, err}, Picture.same)
 	if src == nil {
 		failed(err)
 	}

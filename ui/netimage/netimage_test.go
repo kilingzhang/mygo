@@ -776,3 +776,39 @@ func TestRetryReplacesRetry(t *testing.T) {
 		t.Errorf("%d timers set, want the one retry", n)
 	}
 }
+
+// A view following a picture hears what went wrong, and then that it came.
+func TestFollowTellsWhatWentWrong(t *testing.T) {
+	data := picture(t, 8, 8)
+	var there atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !there.Load() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(data)
+	}))
+	defer s.Close()
+	m, clock := testCache(t)
+	was := shared
+	shared = m
+	defer func() { shared = was }()
+	var pic ui.Reader[Picture]
+	tt := ui.NewTester(func() { pic = Follow(s.URL) }, 100, 100)
+	if p := pic.Get(); p.Source != nil || p.Err != nil {
+		t.Errorf("at once: %+v", p)
+	}
+	wait.Until(t, "the failure", tt.FrameRequested)
+	tt.Frame()
+	if p := pic.Get(); p.Source != nil || p.Err == nil {
+		t.Errorf("after the failure: %+v", p)
+	}
+	there.Store(true)
+	*clock = clock.Add(retryAfter + time.Second)
+	tt.Advance(retryAfter + time.Second)
+	wait.Until(t, "the picture", tt.FrameRequested)
+	tt.Frame()
+	if p := pic.Get(); p.Source == nil || p.Err != nil {
+		t.Errorf("after it came: %+v", p)
+	}
+}
