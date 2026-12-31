@@ -112,13 +112,14 @@ type Theme struct {
 	// widest columns of one a little wider than it. In a view narrower than
 	// 520 DIPs the columns share the width by how much text they hold, past
 	// TableMaxColumn, and the table scrolls only when they cannot.
-	// TableBleed is how far, in DIPs, a table in no other block and wider
-	// than the view may spread past each of its sides before it scrolls,
-	// into room the app leaves empty there. Its wrapping columns widen into
-	// that room too, up to twice TableMaxColumn.
+	// TableBleed, when set, is how far, in DIPs, a table in no other block
+	// and wider than the view may spread past each of its sides before it
+	// scrolls, into room the app leaves empty there. Its wrapping columns
+	// widen into that room too, up to twice TableMaxColumn. Tables follow
+	// the signals it reads.
 	TableRadius    float32
 	TableFillWidth bool
-	TableBleed     float32
+	TableBleed     func() float32
 
 	// Mark is the background of text marked with <mark>.
 	Mark Color

@@ -16,7 +16,7 @@ func tableBounds(t *testing.T, src string, bleed float32) ui.Rect {
 	tt := ui.NewTester(func() {
 		th := DefaultTheme(ui.Current().Theme())
 		th.TableFillWidth = true
-		th.TableBleed = bleed
+		th.TableBleed = func() float32 { return bleed }
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			ui.Column().Style(style.Width(600)).Children(func() {
 				View(src, &Options{Theme: th})
@@ -93,5 +93,35 @@ func TestTableBleedWidensWrappingColumns(t *testing.T) {
 	narrow, wide := tableBounds(t, src, 0), tableBounds(t, src, 180)
 	if wide.H >= narrow.H {
 		t.Errorf("with room beside it the table is %.0f high, without %.0f", wide.H, narrow.H)
+	}
+}
+
+// The room beside a table may change while the view keeps its width, as in a
+// column of text in the middle of a pane that is resized.
+func TestTableFollowsTheRoomBesideIt(t *testing.T) {
+	room := ui.NewSignal[float32](0)
+	tt := ui.NewTester(func() {
+		th := DefaultTheme(ui.Current().Theme())
+		th.TableBleed = room.Get
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+			ui.Column().Style(style.Width(600)).Children(func() { View(wideTable(6), &Options{Theme: th}) })
+		})
+	}, 1000, 600)
+	at := func() ui.Rect {
+		tt.Frame()
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleTable {
+				return n.Bounds
+			}
+		}
+		t.Fatal("no table")
+		return ui.Rect{}
+	}
+	if got := at(); got.X < 199 {
+		t.Fatalf("without room the table is at %+v", got)
+	}
+	room.Set(120)
+	if got := at(); got.X < 79 || got.X > 81 {
+		t.Errorf("with 120 beside it the table is at %+v, want it from 80", got)
 	}
 }

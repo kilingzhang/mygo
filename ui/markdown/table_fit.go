@@ -94,7 +94,7 @@ func readable(widths, fitted []float32, least float32) bool {
 }
 
 // fits reports whether tables take their width from the view's.
-func (th *Theme) fits() bool { return th.TableFillWidth || th.TableBleed > 0 }
+func (th *Theme) fits() bool { return th.TableFillWidth || th.TableBleed != nil }
 
 // tableColumns returns the widths of a table's columns in a view of width
 // view, and how far the table spreads past each side of it. widths are what
@@ -110,7 +110,11 @@ func (th *Theme) tableColumns(widths, natural []float32, view float32, top bool)
 	for _, w := range widths {
 		total += w
 	}
-	if th.TableBleed > 0 && top {
+	var room float32
+	if th.TableBleed != nil && top {
+		room = th.TableBleed()
+	}
+	if room > 0 {
 		// With room beside the column, a column that wraps takes some of it,
 		// up to twice the cap, so that rows stay short.
 		var wanted float32
@@ -118,7 +122,7 @@ func (th *Theme) tableColumns(widths, natural []float32, view float32, top bool)
 		for k := range widths {
 			wanted += more(k)
 		}
-		if spare := view - 2 + 2*th.TableBleed - total; spare > 0 && wanted > 0 {
+		if spare := view - 2 + 2*room - total; spare > 0 && wanted > 0 {
 			share := min(1, spare/wanted)
 			for k := range widths {
 				grow := share * more(k)
@@ -127,7 +131,7 @@ func (th *Theme) tableColumns(widths, natural []float32, view float32, top bool)
 			}
 		}
 		if over := total - (view - 2); over > 1 {
-			bleed = min(th.TableBleed, float32(math.Ceil(float64(over/2))))
+			bleed = min(room, float32(math.Ceil(float64(over/2))))
 			view += 2 * bleed
 		}
 	}
@@ -191,4 +195,11 @@ func (st *viewState) fitTable(r *blockRow, table func(columns ui.Reader[[]float3
 		return b
 	}
 	f.box = ui.Box().Style(style.AlignSelf(style.Stretch)).Children(func() { f.table = table(columns) }).Placer(f)
+	if th.TableBleed != nil && top {
+		ui.Watch(f.bleed, func(now, before float32) {
+			if now != before {
+				f.box.Relayout()
+			}
+		})
+	}
 }
