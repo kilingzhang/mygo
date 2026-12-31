@@ -6,6 +6,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
@@ -309,6 +310,8 @@ type windowHost struct {
 	// one tries again, and backoff how long the next failure waits.
 	gpuTried bool
 	gpuSince time.Time
+	// timesGPU has the renderer time what it draws (setGPUMetrics).
+	timesGPU bool
 	// onGPU tells that the first frame's renderer drew on a GPU, and
 	// degraded that one drawing in software took its place since, which
 	// tries for the GPU again from time to time.
@@ -1254,6 +1257,29 @@ func (h *windowHost) makeGPU() {
 	if h.hidden {
 		h.armHiddenRelease()
 	}
+	if h.timesGPU {
+		h.setGPUMetrics(true)
+	}
+}
+
+// setGPUMetrics has the GPU renderer time what it draws, as a later one
+// will, or stops that.
+func (h *windowHost) setGPUMetrics(on bool) {
+	h.timesGPU = on
+	if r, ok := h.gpu.(metricsRenderer); ok {
+		r.SetMetrics(on)
+	}
+}
+
+// gpuMetrics tells what draws the window and what the GPU measured.
+func (h *windowHost) gpuMetrics() (backend string, m gpu.MetricsSnapshot) {
+	if h.gpu == nil || h.degraded || software(h.gpu) {
+		return "Software", m
+	}
+	if r, ok := h.gpu.(metricsRenderer); ok {
+		return "Metal", r.Metrics()
+	}
+	return "GPU", m
 }
 
 // attachParked returns the renderer kept since SurfaceRenew, drawing
@@ -1369,6 +1395,7 @@ func (e *engine) close() {
 	}
 	e.closing = false
 	e.closed = true
+	e.perf.stop()
 	if reactive.DisposedMemoDiagnostics && reactive.DisposedDepended != nil {
 		defer reactive.DeferDisposedReports()()
 	}

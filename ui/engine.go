@@ -577,7 +577,9 @@ type engine struct {
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
-	fstats  *frameStats
+	fstats *frameStats
+	// perf watches frames for Context.PerfMetrics, nil until asked for.
+	perf    *perfMonitor
 	gesture pointerGesture
 	// takes is the part being made anew in place (InPlaceOn), nil for none.
 	takes *takeover
@@ -1132,6 +1134,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	defer e.ctx.enter()()
 	e.fstats.begin(e)
+	e.perf.begin()
 	e.now = now
 	if e.styles.due() {
 		e.sweepStyles()
@@ -1311,6 +1314,7 @@ func (e *engine) frame(now time.Time) {
 		e.insp.frameEnd()
 	}
 	e.fstats.end(e)
+	e.perf.end()
 }
 
 // focusGone tells what follows the focus that the node holding it went

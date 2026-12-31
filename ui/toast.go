@@ -105,6 +105,11 @@ type toastEntry struct {
 	cancel func()
 	// focused says the focus is on one of its buttons.
 	focused bool
+	// now is what it says, for what follows it (ToastParts.Now), which
+	// follows says there is: another with its ID then changes the toast
+	// where it is, in place of making it anew.
+	now     *Signal[Toast]
+	follows bool
 }
 
 func (c *Context) toaster() *toaster {
@@ -210,7 +215,7 @@ func toastViewport(viewport func(v Element), toast func(t ToastParts)) {
 }
 
 // ToastParts are a toast as ToastViewportBase's toast makes it: what it
-// says, and its parts.
+// says as it is made (Now for what it says later), and its parts.
 type ToastParts struct {
 	Toast
 	// Root is the toast's element, which toast fills: assistive
@@ -221,14 +226,25 @@ type ToastParts struct {
 	en   *toastEntry
 }
 
+// Now is what the toast says now. A toast that calls it as it is made is
+// kept as another with its ID is added, and changes where it is, as one
+// telling how far a download is; others are made anew then.
+//
+//	ui.Text(func() string { return t.Now().Title })
+func (t ToastParts) Now() Toast {
+	t.en.follows = true
+	return t.en.now.Get()
+}
+
 // ActionButton makes a ButtonBase running the toast's OnAction and closing
 // it, named by its Action.
 func (t ToastParts) ActionButton() Element {
-	b := t.button().Label(t.Action)
+	b := t.button().Label(func() string { return t.en.now.Get().Action })
 	b.OnClick(func() {
+		run := t.en.OnAction
 		t.ts.close(t.en)
-		if t.OnAction != nil {
-			t.OnAction()
+		if run != nil {
+			run()
 		}
 	})
 	return b
@@ -254,7 +270,7 @@ func (t ToastParts) button() Element {
 
 // custom makes a toast of ToastViewportBase.
 func (ts *toaster) custom(t *toastEntry) {
-	root := Column().Role(RoleStatus).Label(t.Title)
+	root := Column().Role(RoleStatus).Label(func() string { return t.now.Get().Title })
 	root.OnKey(func(k KeyEvent) bool {
 		if k.Key == KeyEscape && k.Mods == 0 {
 			ts.close(t)
@@ -309,15 +325,27 @@ func (ts *toaster) row(t *toastEntry) {
 // add shows t, in place of the toast with its ID.
 func (ts *toaster) add(t Toast) {
 	list := slices.Clone(ts.list.Peek())
-	en := &toastEntry{Toast: t, left: t.Timeout}
-	if en.left == 0 {
-		en.left = toastTimeout
+	left := t.Timeout
+	if left == 0 {
+		left = toastTimeout
 	}
-	if i := slices.IndexFunc(list, func(o *toastEntry) bool { return o.ID == t.ID }); i >= 0 {
-		// Changed where it is, its time anew.
-		if list[i].cancel != nil {
-			list[i].cancel()
-		}
+	i := slices.IndexFunc(list, func(o *toastEntry) bool { return o.ID == t.ID })
+	if i >= 0 && list[i].cancel != nil {
+		// Its time anew.
+		list[i].cancel()
+		list[i].cancel = nil
+	}
+	if i >= 0 && list[i].follows {
+		// Its status tells screen readers what changed in it.
+		en := list[i]
+		en.Toast, en.left = t, left
+		en.now.Set(t)
+		ts.timers()
+		return
+	}
+	en := &toastEntry{Toast: t, left: left, now: NewSignalFunc(t, nil)}
+	if i >= 0 {
+		// Changed where it is.
 		list[i] = en
 	} else {
 		list = append(list, en)

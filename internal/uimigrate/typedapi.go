@@ -68,7 +68,7 @@ var typedOverElement = set(
 // partsMethods are the methods of the parts of 1.0's bases (TabsParts, MenuParts…).
 var partsMethods = set(
 	"ActionButton", "CheckItem", "Close", "CloseButton", "Dismiss", "Empty", "Filter",
-	"Filtering", "Group", "Highlighted", "Inline", "Item", "Items", "OnClose", "Open",
+	"Filtering", "Group", "Highlighted", "Inline", "Item", "Items", "Now", "OnClose", "Open",
 	"Panel", "Popup", "RadioItem", "Reorder", "Segment", "Separator", "SetOpen", "Submenu",
 	"Suggest", "Tab",
 )
