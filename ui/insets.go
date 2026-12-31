@@ -48,7 +48,7 @@ func (e *engine) setInsets(in platform.Insets) {
 	}
 	e.insets = in
 	if e.insetsSig != nil {
-		e.handle(func() { e.insetsSig.Set(insetsOf(in)) })
+		e.handleFrame(func() { e.insetsSig.Set(insetsOf(in)) })
 	}
 	st := *e.styles.get(e.n(e.root).base)
 	st.Padding = style.Pad(float32(in.Top), float32(in.Right), float32(in.Bottom), float32(in.Left))
@@ -255,6 +255,6 @@ func (e *engine) setReserved(in platform.Reserved) {
 	e.reserved = in
 	if e.reservedSig != nil {
 		r := e.reservedOf(in)
-		e.handle(func() { e.reservedSig.Set(r) })
+		e.handleFrame(func() { e.reservedSig.Set(r) })
 	}
 }

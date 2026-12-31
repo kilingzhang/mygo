@@ -477,7 +477,7 @@ func (pc *previewCard) set(on bool) {
 	if !on {
 		pc.stopBridge()
 	}
-	e.handle(func() { pc.open.Set(on) })
+	e.handleFrame(func() { pc.open.Set(on) })
 }
 
 func (pc *previewCard) stopTimer() {

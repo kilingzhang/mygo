@@ -756,9 +756,7 @@ func (e *engine) pressHover(p Point) {
 		if e.n(r.id).state&stateDisabled == 0 {
 			e.setState(r.id, stateHover, in)
 		}
-		if x := e.ext[r.id]; x != nil && x.more.onHover != nil {
-			e.handle(func() { x.more.onHover(in) })
-		}
+		e.tellHover(r.id, in)
 	}
 }
 
@@ -922,9 +920,7 @@ func (e *engine) moveHover(id nodeID) {
 			continue
 		}
 		e.setState(r.id, stateHover, false)
-		if x := e.ext[r.id]; x != nil && x.more.onHover != nil {
-			e.handle(func() { x.more.onHover(false) })
-		}
+		e.tellHover(r.id, false)
 	}
 	for _, r := range next {
 		if hoverHas(old, r) || !e.alive(r.id, r.gen) {
@@ -933,9 +929,7 @@ func (e *engine) moveHover(id nodeID) {
 		if e.n(r.id).state&stateDisabled == 0 {
 			e.setState(r.id, stateHover, true)
 		}
-		if x := e.ext[r.id]; x != nil && x.more.onHover != nil {
-			e.handle(func() { x.more.onHover(true) })
-		}
+		e.tellHover(r.id, true)
 	}
 	if e.hoverNext == nil {
 		e.hoverNext = old[:0]

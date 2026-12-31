@@ -67,7 +67,7 @@ func (e *engine) checkTransitioning(v *transitionings) {
 		}
 		live = append(live, w)
 		if on := n.flags&flagMoving != 0; on != w.moving.Peek() {
-			e.handle(func() { w.moving.Set(on) })
+			e.handleFrame(func() { w.moving.Set(on) })
 		}
 	}
 	clear(v.list[len(live):])

@@ -103,7 +103,7 @@ func (e *engine) checkInView(v *inViews) {
 		live++
 		in := e.inViewOf(w.id, w.o)
 		if in != w.in.Peek() {
-			e.handle(func() { w.in.Set(in) })
+			e.handleFrame(func() { w.in.Set(in) })
 		}
 	}
 	v.list = compact(v.list, n, live)

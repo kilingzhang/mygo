@@ -87,7 +87,7 @@ func (e *engine) checkLines(v *lineTracks) {
 		v.list[live] = ed
 		live++
 		if l := ed.textLines(); l != ed.tracked.Peek() {
-			e.handle(func() { ed.tracked.Set(l) })
+			e.handleFrame(func() { ed.tracked.Set(l) })
 		}
 	}
 	v.list = compact(v.list, n, live)

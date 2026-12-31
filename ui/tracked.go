@@ -29,7 +29,7 @@ func readChanges(s *changeSig) {
 // changed tells those that read s that what it stands for changed.
 func (e *engine) changed(s changeSig) {
 	if s != nil {
-		e.handle(func() { s.Set(s.Peek() + 1) })
+		e.handleFrame(func() { s.Set(s.Peek() + 1) })
 	}
 }
 

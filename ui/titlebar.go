@@ -46,7 +46,7 @@ func (c *Context) TitleBar() Reader[TitleBar] {
 	bar := reactive.NewSignal(now)
 	e.bar = bar
 	if ok {
-		h.watchTitleBar(func() { e.handle(func() { bar.Set(e.titleBar(h)) }) })
+		h.watchTitleBar(func() { e.handleFrame(func() { bar.Set(e.titleBar(h)) }) })
 	}
 	return bar
 }

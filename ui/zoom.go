@@ -121,7 +121,7 @@ func (e *engine) setZoom(z float32) {
 	e.setReserved(e.reserved)
 	if bar, ok := e.bar.(*reactive.Signal[TitleBar]); ok {
 		if h, ok := e.host.(titleBarHost); ok {
-			e.handle(func() { bar.Set(e.titleBar(h)) })
+			e.handleFrame(func() { bar.Set(e.titleBar(h)) })
 		}
 	}
 	// What the window places by the content's boxes, as web views, is

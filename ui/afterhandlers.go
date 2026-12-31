@@ -14,14 +14,17 @@ var afterHandlers func()
 //	var changes ui.Signal[int]
 //	ui.AfterHandlers(func() { changes.Update(func(n int) int { return n + 1 }) })
 //
-// What runs with every frame does not call it, AnimationFrame's functions
-// and those that wait for a frame to be shown, nor does mygo.RunOnMain:
-// they write the signal themselves. A Tester calls it before each Frame
-// and Advance too, as a test may change the state itself. nil ends it.
-// Set it as the app starts, before its windows.
+// The package's own signals, as an element's size or whether the pointer
+// is over it, change without it. What runs with every frame does not call
+// it, AnimationFrame's functions and those that wait for a frame to be
+// shown, nor does mygo.RunOnMain: they write the signal themselves. A
+// Tester calls it before each Frame and Advance too, as a test may change
+// the state itself. nil ends it. Set it as the app starts, before its
+// windows.
 func AfterHandlers(fn func()) { afterHandlers = fn }
 
-// handleFrame is handle for what runs with every frame.
+// handleFrame is handle for what runs with every frame, and for what only sets a
+// signal of the package itself.
 func (e *engine) handleFrame(fn func()) {
 	defer e.ctx.enter()()
 	reactive.Handle(fn)

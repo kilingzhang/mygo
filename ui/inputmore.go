@@ -481,7 +481,7 @@ func (e *engine) heldKeys() *Signal[[]Key] {
 				ks = append(ks, h.key)
 			}
 		}
-		e.handle(func() { held.Set(ks) })
+		e.handleFrame(func() { held.Set(ks) })
 	}
 	e.watch(func(ev *platform.SurfaceEvent) {
 		key, physical := Key(ev.Key), Key(ev.PhysicalKey)

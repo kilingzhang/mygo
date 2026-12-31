@@ -75,7 +75,7 @@ func (e *engine) setActive(on bool) {
 		e.markAll(dirtyPaint)
 	}
 	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
-		e.handle(func() { a.Set(on) })
+		e.handleFrame(func() { a.Set(on) })
 	}
 }
 
@@ -165,7 +165,7 @@ func (c *Context) WindowHidden() Reader[bool] {
 		default:
 			return
 		}
-		e.handle(func() { s.Set(hidden) })
+		e.handleFrame(func() { s.Set(hidden) })
 	})
 	return s
 }
@@ -187,7 +187,7 @@ func (c *Context) Region() Reader[i18n.Region] {
 	r := reactive.NewSignal(now)
 	e.regionSig = r
 	if ok {
-		e.regionChanged = func() { e.handle(func() { r.Set(h.region()) }) }
+		e.regionChanged = func() { e.handleFrame(func() { r.Set(h.region()) }) }
 	}
 	return r
 }

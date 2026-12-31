@@ -513,7 +513,7 @@ func (e *engine) layoutLayer(l *layer) {
 			// layout's results.
 			pl, placed := l.place, l.placed
 			pl.Side = side
-			e.host.post(func() { e.handle(func() { placed.Set(pl) }) })
+			e.host.post(func() { e.handleFrame(func() { placed.Set(pl) }) })
 		}
 	}
 	if !n.laid && e.motion != nil {

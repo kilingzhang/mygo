@@ -203,7 +203,7 @@ func (tm *textMarks) laid() bool {
 			sig := hl.h.counter()
 			// The view hears of it after the frame, as it reads the
 			// layout's results.
-			e.host.post(func() { e.handle(func() { sig.Set(n) }) })
+			e.host.post(func() { e.handleFrame(func() { sig.Set(n) }) })
 		}
 	}
 	if changed {

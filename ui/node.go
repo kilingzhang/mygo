@@ -377,6 +377,8 @@ type moreExt struct {
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	onPress   func(bool)
+	// over and down are what Hovering and Pressing return, nil until asked.
+	over, down *Signal[bool]
 	// onMove hears the pointer move over it, not pressed.
 	onMove  func(x, y float32)
 	onFocus func(bool)
@@ -1649,10 +1651,13 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 		// A group's dependents follow its states.
 		e.groups.changed(e, id, was, s)
 	}
-	if x := e.ext[id]; x != nil && x.more.onPress != nil && states&statePressed != 0 {
-		down := on
-		fn := x.more.onPress
-		e.handle(func() { fn(down) })
+	if x := e.ext[id]; x != nil && states&statePressed != 0 {
+		if down := x.more.down; down != nil {
+			e.handleFrame(func() { down.Set(on) })
+		}
+		if fn := x.more.onPress; fn != nil {
+			e.handle(func() { fn(on) })
+		}
 	}
 }
 

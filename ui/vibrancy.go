@@ -42,7 +42,7 @@ func (e *engine) materialChanged() {
 		return
 	}
 	h, ok := e.host.(materialHost)
-	e.handle(func() { m.Set(ok && h.vibrancy()) })
+	e.handleFrame(func() { m.Set(ok && h.vibrancy()) })
 }
 
 // Root returns the window's root element, which fills it and holds the

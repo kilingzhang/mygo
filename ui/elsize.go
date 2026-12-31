@@ -78,7 +78,7 @@ func (e *engine) checkSizes(v *sizeWatches) {
 		v.list[live] = w
 		live++
 		if s := (Size{nd.w, nd.h}); s != w.size.Peek() {
-			e.handle(func() { w.size.Set(s) })
+			e.handleFrame(func() { w.size.Set(s) })
 		}
 	}
 	v.list = compact(v.list, n, live)

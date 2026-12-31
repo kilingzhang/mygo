@@ -92,7 +92,7 @@ func (e *engine) checkTruncated(v *truncations) {
 		live++
 		cut := e.truncated(w.id)
 		if cut != w.cut.Peek() {
-			e.handle(func() { w.cut.Set(cut) })
+			e.handleFrame(func() { w.cut.Set(cut) })
 		}
 	}
 	v.list = compact(v.list, n, live)
