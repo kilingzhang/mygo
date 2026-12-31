@@ -1851,10 +1851,10 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 	a := r.key.alert
 	color := th.Alerts[a-1]
 	quote := ui.Row().Style(style.Align(style.Stretch))
-	inset := th.em(0.85)
+	inset, below := th.em(0.85), th.em(th.ItemSpacing*2)
 	if th.AlertFill > 0 {
 		quote.Style(style.AlignSelf(style.Stretch), style.Background(color.Alpha(th.AlertFill)), style.Radius(th.CodeBlockRadius), style.Padding(th.em(0.7), th.em(0.95)))
-		inset = 0
+		inset, below = 0, th.em(th.ItemSpacing)
 	}
 	quote.Children(func() {
 		if th.AlertFill <= 0 {
@@ -1862,7 +1862,7 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, inset)).Children(func() {
 			ui.Row().Style(style.Align(style.Center), style.Gap(th.em(0.5)), style.TextColor(color),
-				style.Padding(0, 0, th.em(th.ItemSpacing*2), 0)).Children(func() {
+				style.Padding(0, 0, below, 0)).Children(func() {
 				if icon := alertIcon(a); icon != nil {
 					ui.Icon(icon)
 				}
@@ -2038,7 +2038,8 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 func (st *viewState) checkBox(item *blockRow) {
 	th := &st.th
 	size := th.em(0.95)
-	lineH := th.FontSize * th.LineHeight
+	// The letters of a line stand below its middle, and the box with them.
+	lineH := th.FontSize * th.LineHeight * 1.2
 	checked := func() bool { return item.task.Get() == parser.Checked }
 	// The box itself sits below the room that centers it on the line.
 	ui.Column().Style(style.Padding(max(0, (lineH-size)/2-1), 0, 0, 0), style.NoShrink(true)).Children(func() {

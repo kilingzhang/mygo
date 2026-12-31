@@ -1499,6 +1499,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.land != nil {
 		v.landed()
 	}
+	aimed, aimedFrames := v.want, v.wantFrames
 	if v.want >= 0 && v.want < v.n {
 		if v.wantPart {
 			capped = v.showPart(v.want, v.wantY, v.wantH, t)
@@ -1514,10 +1515,10 @@ func (v *virtual[T, K]) layout(full bool) {
 			v.wantFrames++
 			v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
 		} else {
-			v.want, v.wantPart, v.wantFrames = -1, false, 0
+			v.want, v.wantFrames = -1, 0
 		}
 	} else {
-		v.want, v.wantPart, v.wantFrames = -1, false, 0
+		aimed, v.want, v.wantFrames = -1, -1, 0
 	}
 	v.pass++
 	if v.coverFor != nil {
@@ -1733,6 +1734,11 @@ func (v *virtual[T, K]) layout(full bool) {
 	v.steer()
 	if v.resettle {
 		v.resettle = false
+		if aimed >= 0 && v.want < 0 && aimedFrames < 16 {
+			// The row aimed at, or one before it, is not as high as it was
+			// aimed with: once more, with what they turned out to be.
+			v.want, v.wantFrames = aimed, aimedFrames+1
+		}
 		e.mark(v.id, dirtyWindow)
 	}
 	n = e.n(v.id)

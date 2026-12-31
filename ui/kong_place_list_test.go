@@ -68,3 +68,43 @@ func TestListHoldsAPointInARow(t *testing.T) {
 		}
 	}
 }
+
+// A list scrolled to its end shows it, or the row asked for, though its
+// rows grow as they are placed there.
+func TestListShowsTheEndOfRowsThatGrowAsTheyArePlaced(t *testing.T) {
+	ways := map[string]func(*Tester, *ListElement[int, int], *ScrollState){
+		"End": func(tt *Tester, _ *ListElement[int, int], _ *ScrollState) {
+			tt.MoveTo(Point{X: 50, Y: 50})
+			tt.Key(0, KeyEnd)
+		},
+		"ScrollToEnd": func(_ *Tester, l *ListElement[int, int], _ *ScrollState) { l.ScrollToEnd() },
+		"ScrollTo":    func(_ *Tester, _ *ListElement[int, int], s *ScrollState) { s.ScrollTo(0, 1e6) },
+	}
+	for name, scroll := range ways {
+		var l *ListElement[int, int]
+		var place ScrollState
+		tt := NewTester(func() {
+			l = List(ints(60), self, func(i int, r ListRow) {
+				Column().Children(func() {
+					room := NewSignal(float32(0))
+					Box().Style(style.Position(style.Absolute), style.Insets(0)).Placer(placeFunc(func(w, _ float32) { room.Set(w) }))
+					Textf("Row %d", i).Style(style.Height(func() float32 {
+						if room.Get() > 100 {
+							return 90
+						}
+						return 40
+					}))
+				})
+			}).EstimatedRowHeight(40).Style(style.Height(400))
+			l.TrackScroll(&place)
+		}, 300, 400)
+		scroll(tt, l, &place)
+		tt.Frame()
+		if r, ok := tt.Find("Row 59"); !ok || r.Y != 310 {
+			t.Errorf("%s: the last row is at %v, want 310", name, r)
+		}
+		if y, most := place.Y(), place.MaxY(); y != most {
+			t.Errorf("%s: it scrolled to %v of %v", name, y, most)
+		}
+	}
+}
