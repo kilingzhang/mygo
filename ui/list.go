@@ -1046,7 +1046,9 @@ func (l *ListElement[T, K]) Keep(rows func() []int) *ListElement[T, K] {
 // is, or false for none. An editor holds the line of its caret while
 // paragraphs above it grow, as browsers hold the focused element. The
 // view's top holds still while the view is scrolled to it, and fn is
-// asked as the list lays out, after the row is measured again.
+// asked as the list lays out, after the row is laid out again: the
+// LayoutBounds of an element in the row, less the row's, tell where a
+// point in it is.
 func (l *ListElement[T, K]) HoldRow(fn func() (i int, y float32, ok bool)) *ListElement[T, K] {
 	l.v.hold = fn
 	return l

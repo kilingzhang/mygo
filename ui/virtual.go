@@ -157,6 +157,9 @@ type virtual[T any, K comparable] struct {
 	// besides them were last laid out (arrangeListExtras).
 	wasEmpty bool
 
+	// resettle says a row changed as it was placed: the rows are placed
+	// again in the same frame.
+	resettle bool
 	// texts tells the texts of a row that is not made (RowText), nil for
 	// a list that does not.
 	texts func(T) []string
@@ -1120,6 +1123,11 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	} else {
 		v.e.arrange(r.node, v.rowWidth(), h)
 	}
+	if layoutDirty(v.e.n(r.node)) {
+		// Placing what is in it changed it, as a Placer that sets a signal
+		// as it learns its size: it is measured anew in another round.
+		v.resettle = true
+	}
 	if v.laidRow != nil {
 		v.laidRow(r)
 	}
@@ -1687,6 +1695,10 @@ func (v *virtual[T, K]) layout(full bool) {
 			v.atEndSig.Set(v.atEnd)
 		})
 		e.wake()
+	}
+	if v.resettle {
+		v.resettle = false
+		e.mark(v.id, dirtyWindow)
 	}
 	n = e.n(v.id)
 	if v.gliding {
@@ -2891,7 +2903,9 @@ func (v *virtual[T, K]) keepHeld() {
 	if row == nil {
 		return
 	}
-	v.size(row)
+	// Laid out before fn is asked, which may tell the point by where an
+	// element in the row is.
+	v.e.arrange(row.node, v.rowWidth(), v.size(row))
 	_, y, _ := v.hold()
 	gap := float64(v.gap)
 	v.anchor, v.off = i, float64(y)-h.y
