@@ -1198,16 +1198,20 @@ func (l *ListElement[T, K]) Style(attrs ...style.Attr) *ListElement[T, K] {
 // Element.Role does: a list shown as a grid or a table (RoleGrid,
 // RoleTable, RoleTreeGrid), as a spreadsheet's or a file browser's, has
 // rows (RoleRow), which the app gives cells (RoleCell), in place of list
-// items.
+// items; one shown as a list box (RoleListBox) has rows that say nothing
+// themselves, which the app gives the options (RoleOption), and headings
+// between them.
 func (l *ListElement[T, K]) Role(r AccessRole) *ListElement[T, K] {
 	l.Element.Role(r)
-	if l.v.role != RoleListItem && l.v.role != RoleRow {
+	if l.v.role != RoleListItem && l.v.role != RoleRow && l.v.role != 0 {
 		return l // a tree's items
 	}
 	row := RoleListItem
 	switch r {
 	case RoleGrid, RoleTable, platform.RoleTreeGrid:
 		row = RoleRow
+	case RoleListBox:
+		row = 0
 	}
 	if l.v.role != row {
 		l.v.role = row

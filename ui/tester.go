@@ -474,7 +474,6 @@ func (t *Tester) Remakes() []Remake {
 // on by 16 ms: a drag of five moves takes 80 ms, which a velocity
 // measured from it reflects.
 func (t *Tester) Frame() {
-	closeLostTesters()
 	t.stateMayHaveChanged()
 	t.frameAt(t.now.Add(refresh))
 }

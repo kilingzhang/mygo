@@ -65,3 +65,29 @@ func TestListBoxBuiltByHand(t *testing.T) {
 		t.Errorf("pressed, own-y reads %v", y.States)
 	}
 }
+
+// The rows of a List shown as a list box say nothing themselves: its
+// options are read once, and what stands between them is no option.
+func TestListShownAsAListBox(t *testing.T) {
+	tt := NewTester(func() {
+		List([]string{"Suggested", "x", "y"}, func(s string) string { return s }, func(s string, r ListRow) {
+			if s == "Suggested" {
+				Text(s)
+				return
+			}
+			ButtonBase().Role(RoleOption).Label(s).AccessSelected(s == "y")
+		}).RowHeight(20).Role(RoleListBox).Label("Fonts")
+	}, 200, 200)
+	var got []string
+	for _, info := range tt.AccessAll() {
+		if info.Role == RoleListItem {
+			got = append(got, info.Name)
+		}
+	}
+	if len(got) != 2 || got[0] != "x" || got[1] != "y" || !tt.HasText("Suggested") {
+		t.Errorf("the list box offers %q", got)
+	}
+	if n, _ := accessNodeOf(tt, "y"); n.States&platform.AccessSelected == 0 {
+		t.Errorf("the option chosen reads %+v", n)
+	}
+}
