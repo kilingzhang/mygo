@@ -648,7 +648,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			if axis == panX {
 				toward = dx
 			}
-			if d := f.dragAlong(t.x0, t.y0, axis, toward); d != 0 && d != e.pressed {
+			d := f.dragAlong(t.x0, t.y0, axis, toward)
+			if d != 0 && d != e.pressed {
 				// What drags that way around what the finger pressed
 				// takes it, as a row a finger swipes aside.
 				if t.waiting {
@@ -661,7 +662,9 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				t.taker = d
 				return false
 			}
-			if f.dragsPress(axis) {
+			// What scrolls that way in the element the finger pressed keeps
+			// it, also when the finger rested before it went.
+			if inside := d == 0 && f.claims(e.pressed, axis); !inside && f.dragsPress(axis) {
 				t.taker = e.pressed
 				return false
 			}
@@ -1178,6 +1181,12 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		return false
 	}
 	return f.drags(p, f.t.x0, f.t.y0, axis)
+}
+
+// claims reports whether id says that it follows a finger along axis (DragAxis).
+func (f *fingers) claims(id nodeID, axis panAxes) bool {
+	xe := f.e.ext[id]
+	return xe != nil && xe.more.touch != nil && xe.more.touch.drags&axis != 0
 }
 
 // drags reports whether id takes a finger drag along axis rather than panning:

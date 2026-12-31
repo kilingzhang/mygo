@@ -150,3 +150,34 @@ func TestDraggableWhere(t *testing.T) {
 		t.Errorf("a mouse on its head took it to %v", at)
 	}
 }
+
+// A list in what a finger drags keeps the finger that goes its way, also one
+// that rested on it first, and hands it on at its start.
+func TestDraggableLeavesARestedFingerToItsList(t *testing.T) {
+	offset := NewSignal(Point{})
+	scroll := NewScrollState()
+	tt := NewTester(func() {
+		Column().Style(style.Width(200), style.Height(300)).
+			Draggable(offset, DraggableOptions{Axis: style.Horizontal}).
+			Children(func() {
+				ScrollView().Style(style.Overflow(style.ScrollBoth), style.Width(200), style.Height(300)).TrackScroll(scroll).Children(func() {
+					Box().Style(style.Width(900), style.Height(900))
+				})
+			})
+	}, 200, 300)
+	for _, rest := range []time.Duration{0, 200 * time.Millisecond} {
+		scroll.ScrollTo(0, 0)
+		offset.Set(Point{})
+		tt.Advance(time.Second)
+		stroke(tt, Point{150, 100}, rest, -80, 0)
+		if at := offset.Peek(); at.X > 1 || at.X < -1 || scroll.X() < 40 {
+			t.Errorf("a finger that rested %v and went left took it to %v and scrolled %v", rest, at, scroll.X())
+		}
+		scroll.ScrollTo(0, 0)
+		tt.Advance(time.Second)
+		stroke(tt, Point{50, 100}, rest, 80, 0)
+		if at := offset.Peek(); at.X < 40 || scroll.X() != 0 {
+			t.Errorf("a finger that rested %v and went right took it to %v and scrolled %v", rest, at, scroll.X())
+		}
+	}
+}
