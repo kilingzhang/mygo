@@ -1956,6 +1956,60 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 	return false, false
 }
 
+// Pointer is the device that moved or pressed last in the window, for controls
+// that take a size for a finger once one was on them, and go back to that for a
+// mouse as it moves again.
+func (c *Context) Pointer() PointerType { return c.e.ptr }
+
+// CanScrollUnderPointer reports whether something under the pointer has room to
+// scroll by dx and dy, a list or another scroll container. An OnScroll handler
+// around it, which hears the wheel first, leaves it that way: a swipe between
+// pages does not take the one that scrolls a wide table.
+func (c *Context) CanScrollUnderPointer(dx, dy float32) bool {
+	e := c.e
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerNoInput != 0 {
+			continue
+		}
+		if h := e.hitWalk(l.root, e.pointer, 0, 0, hitScrollNeed); h != 0 {
+			if e.canScroll(e.aroundDisabled(h), dx, dy) {
+				return true
+			}
+			if l.flags&layerModal != 0 || e.inPanel(l, e.pointer) || e.hasScroller(h) {
+				return false
+			}
+		} else if l.flags&layerModal != 0 || e.inPanel(l, e.pointer) {
+			return false
+		}
+	}
+	return e.canScroll(e.aroundDisabled(e.hitWalk(e.root, e.pointer, 0, 0, hitScrollNeed)), dx, dy)
+}
+
+// canScroll reports whether hit, or a scroll container around it, has room to
+// scroll by dx and dy.
+func (e *engine) canScroll(hit nodeID, dx, dy float32) bool {
+	room := func(by, at, most float32) bool { return by > 0 && at < most || by < 0 && at > 0 }
+	for id := hit; id != 0; id = e.n(id).parent {
+		x := e.ext[id]
+		if x == nil {
+			continue
+		}
+		if x.scroll.virt != nil {
+			off, content, view := x.scroll.virt.bar()
+			if at, most := sideLimits(x.scroll.virt); room(dx, at, most) || room(dy, float32(off), float32(content-view)) {
+				return true
+			}
+		}
+		n := e.n(id)
+		sx, sy := e.style(id).scrolls()
+		if sx && room(dx, x.scroll.scrollX, x.scroll.contentW-n.w) || sy && room(dy, x.scroll.scrollY, x.scroll.contentH-n.h) {
+			return true
+		}
+	}
+	return false
+}
+
 // tipsScrolled tells the tooltips that the wheel or a touchpad scrolls
 // container id.
 func (e *engine) tipsScrolled(id nodeID) {
