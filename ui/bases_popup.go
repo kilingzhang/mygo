@@ -60,10 +60,6 @@ type popupBase struct {
 	// (SelectParts.Items): opening focus, keys, type-ahead and
 	// press-drag-release run through it rather than mounted items alone.
 	virt popupVirtual
-	// madeFrom is the layer's from while a context menu is not open from
-	// its target (ContextMenuBase), which it gets back as the menu closes.
-	madeFrom    nodeID
-	madeFromGen uint32
 }
 
 // stillPointer remembers where the pointer was as a popup opened or a
@@ -186,7 +182,7 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 			p.panel = 0
 			p.virt = nil
 			if p.l.byFrom {
-				p.l.from, p.l.fromGen, p.l.byFrom = p.madeFrom, p.madeFromGen, false
+				p.l.from, p.l.fromGen, p.l.byFrom = p.l.madeFrom, p.l.madeFromGen, false
 			}
 			if p.parent != nil && p.parent.sub == p {
 				p.parent.sub = nil
@@ -225,8 +221,9 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		if to == 0 {
 			to = panel.id
 		}
-		if p.start != 0 || p.parent == nil {
-			// A submenu the pointer opened leaves the keys to its parent.
+		if (p.start != 0 || p.parent == nil) && (e.takes == nil || !e.takes.keeps) {
+			// A submenu the pointer opened leaves the keys to its parent, and
+			// one made anew as it was has them where they were.
 			e.setFocus(to, p.start != 0)
 			if to != panel.id {
 				e.revealOpened(to)
@@ -783,14 +780,11 @@ func ContextMenuBase(target Element, open *Signal[bool]) *MenuParts {
 		return m
 	}
 	e := c.e
+	p.l.target = id
 	e.x(id).moreOf().onMenu = func(at Point, keys bool) {
-		p.l.at = Rect{at.X, at.Y, 0, 0}
 		// Opened from target, as a drawn context menu is (menu.go): it
 		// keeps target's tip away while it shows, and goes with it.
-		if !p.l.byFrom {
-			p.madeFrom, p.madeFromGen = p.l.from, p.l.fromGen
-		}
-		p.l.from, p.l.fromGen, p.l.byFrom = id, e.n(id).gen, true
+		p.l.asked(e, id, Rect{at.X, at.Y, 0, 0})
 		if open.Peek() {
 			// Open already: it moves to where it was asked.
 			e.mark(p.l.root, dirtyLayout)

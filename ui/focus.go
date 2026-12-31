@@ -10,7 +10,8 @@ import (
 // AutoFocus gives the element the keyboard focus as the frame that first
 // shows it lays out, as the first field of a dialog, and scrolls the
 // scroll containers around it to show it, unless options say
-// PreventScroll. An element hidden or disabled then is left alone.
+// PreventScroll. An element hidden or disabled then is left alone, and so is
+// one that takes over from another in a part made anew (InPlaceOn).
 //
 //	ui.Dialog(open, func(panel ui.Element) {
 //		ui.TextInput(name).Label("Name").AutoFocus()
@@ -21,8 +22,12 @@ func (el Element) AutoFocus(options ...FocusOptions) Element {
 	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		off := new(bool)
+		if e.takes != nil {
+			e.takes.autos = append(e.takes.autos, autoFocus{id, off})
+		}
 		e.beforeLayout = append(e.beforeLayout, func() {
-			if el.node() == 0 || !e.shown(id) || e.disabledIn(id, 0) || e.inert(id) {
+			if *off || el.node() == 0 || !e.shown(id) || e.disabledIn(id, 0) || e.inert(id) {
 				return
 			}
 			el.Focus(options...)

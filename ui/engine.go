@@ -581,6 +581,9 @@ type engine struct {
 	gesture pointerGesture
 	// takes is the part being made anew in place (InPlaceOn), nil for none.
 	takes *takeover
+	// reopen are the layers of rows of a list made anew in place, for as long
+	// as those rows may show them again (takeover.rows).
+	reopen []layer
 	// carried are the elements an input event holds while handlers run
 	// (carry).
 	carried []*nodeID
@@ -2553,6 +2556,9 @@ func (el Element) Focus(options ...FocusOptions) {
 	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if e.takes != nil && e.takes.keeps {
+			return // The layer it is made in opened before, with the focus where it is.
+		}
 		if e.n(id).kind == kindRun {
 			if e.inline != nil {
 				e.inline.focusRun(id, options)

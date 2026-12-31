@@ -1,6 +1,9 @@
 package ui
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // InPlaceOn is DynamicOn for a part that stays the part it was to those who
 // look at it: what fn makes takes over from the elements in the same places
@@ -36,7 +39,19 @@ type takeover struct {
 	pairs  []takenOver
 	// swapped are the layers that take over from one before them.
 	swapped [][2]*layer
-	outer   *takeover
+	// keeps says that a layer is being made that takes over from one before
+	// it: the focus stays where it is in that, whatever takes it as the layer
+	// opens (Element.Focus).
+	keeps bool
+	// autos are the elements that asked for the focus as they first show
+	// (AutoFocus). One that takes over showed before, and gets none.
+	autos []autoFocus
+	outer *takeover
+}
+
+type autoFocus struct {
+	id  nodeID
+	off *bool
 }
 
 // takenOver is an element that takes over from another.
@@ -138,7 +153,61 @@ func (t *takeover) opening(l *layer) bool {
 	was := t.layers[t.next]
 	t.next++
 	t.swapped = append(t.swapped, [2]*layer{was, l})
+	l.goesOn(t.e, was)
 	return true
+}
+
+// goesOn has l show where was did, if that is a context menu.
+func (l *layer) goesOn(e *engine, was *layer) {
+	if was.byFrom && l.target != 0 {
+		l.asked(e, l.target, was.at)
+	}
+}
+
+// rows keeps the layers that rows of a list opened, in a part that is made
+// anew: a list makes its rows as the frame lays it out, and what they open then
+// goes on for the one before it (opensAgain).
+func (t *takeover) rows() {
+	e := t.e
+	for _, l := range t.layers[t.next:] {
+		at := l.anchor
+		if l.byFrom {
+			at = l.from
+		}
+		for ; at != 0 && at != t.id; at = e.n(at).parent {
+			if x := e.ext[at]; x != nil && x.scroll != nil && x.scroll.virt != nil {
+				l.quiet = true
+				e.reopen = append(e.reopen, *l) // as it is before it closes
+				break
+			}
+		}
+	}
+	if len(e.reopen) > 0 {
+		e.beforeLayout = append(e.beforeLayout, func() { e.reopen = nil })
+	}
+}
+
+// opensAgain is asked as l opens outside a part being made: whether it goes on
+// for one of a row before it, and so comes in with no Enter.
+func (e *engine) opensAgain(l *layer) bool {
+	for i := range e.reopen {
+		was := e.reopen[i]
+		if was.flags&^mutable == l.flags&^mutable && was.byFrom == (l.target != 0) {
+			e.reopen = slices.Delete(e.reopen, i, i+1)
+			l.ret, l.retGen = was.ret, was.retGen
+			l.goesOn(e, &was)
+			return true
+		}
+	}
+	return false
+}
+
+// keepingFocus runs fn, which makes a layer that takes over.
+func (t *takeover) keepingFocus(fn func()) {
+	was := t.keeps
+	t.keeps = true
+	defer func() { t.keeps = was }()
+	fn()
 }
 
 // built pairs what the part made, in g, with what showed, and notes what that
@@ -156,6 +225,10 @@ func (t *takeover) built(g nodeID) {
 		was.quiet = true
 		now.ret, now.retGen = was.ret, was.retGen
 	}
+	t.rows()
+	for _, a := range t.autos {
+		*a.off = slices.ContainsFunc(t.pairs, func(p takenOver) bool { return p.now == a.id })
+	}
 	if e.focused != 0 && len(t.swapped) > 0 {
 		for _, p := range t.pairs {
 			if p.was == e.focused && e.n(p.now).flags&(flagFocusable|flagTextInput) != 0 {
@@ -166,6 +239,20 @@ func (t *takeover) built(g nodeID) {
 				}
 				break
 			}
+		}
+	}
+	for _, s := range t.swapped {
+		if now := s[1]; e.focused != 0 && e.within(e.focused, s[0].root) {
+			// Nothing took over from what had it.
+			to := now.panel
+			if to == 0 || e.n(to).flags&(flagFocusable|flagTextInput) == 0 {
+				to = e.firstFocusable(now.root)
+			}
+			e.setFocus(to, e.focusVisible)
+		}
+		// With nothing to go on in, it is where the layer would have it.
+		if i := slices.Index(e.layers, s[1]); i >= 0 && i == e.topModal() && !slices.ContainsFunc(e.layers[i:], func(l *layer) bool { return e.within(e.focused, l.root) }) {
+			e.focusInto(s[1])
 		}
 	}
 	for _, p := range t.pairs {

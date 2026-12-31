@@ -148,6 +148,105 @@ func TestInPlaceKeepsLayers(t *testing.T) {
 	}
 }
 
+// The keyboard stays where it is in a dialog that is made anew with its part,
+// whatever takes it as the dialog opens.
+func TestInPlaceKeepsTheFocusOfADialog(t *testing.T) {
+	version, open, a, b := NewSignal(0), NewSignal(true), NewSignal(""), NewSignal("")
+	asks := map[string]func(panel, field Element){
+		"first":     func(_, _ Element) {},
+		"panel":     func(panel, _ Element) { panel.TabStop(false).Focus() },
+		"autofocus": func(_, field Element) { field.AutoFocus() },
+	}
+	for name, ask := range asks {
+		t.Run(name, func(t *testing.T) {
+			version.Set(0)
+			a.Set("")
+			b.Set("")
+			tt := NewTester(func() {
+				InPlaceOn(version.Get, func(int) {
+					DialogBase(open, func(_, panel Element) {
+						panel.Style(style.Width(200), style.Height(100))
+						field := TextInputBase(a).Style(style.Width(80), style.Height(20))
+						TextInputBase(b).Label("second").Style(style.Width(80), style.Height(20))
+						ask(panel, field)
+					})
+				})
+			}, 300, 300)
+			tt.Frame()
+			second, _ := tt.AccessNamed("second")
+			tt.ClickAt(Point{second.Bounds.X + 5, second.Bounds.Y + 5})
+			tt.Type("one")
+			for n := range 2 {
+				version.Set(n + 1)
+				tt.Frame()
+				tt.Frame()
+			}
+			if tt.Type(" two"); a.Get() != "" || b.Get() != "one two" {
+				t.Errorf("typed %q and %q", a.Get(), b.Get())
+			}
+		})
+	}
+}
+
+// A context menu stays where it was asked for as the part with its target is
+// made anew, with the item the keys were on, and opens elsewhere the next time.
+// The target may be a row of a list, which makes its rows later.
+func TestInPlaceKeepsAContextMenu(t *testing.T) {
+	for _, list := range []bool{false, true} {
+		t.Run(fmt.Sprintf("in a list: %v", list), func(t *testing.T) {
+			version, open := NewSignal(0), NewSignal(false)
+			chosen, opened := "", 0
+			tt := NewTester(func() {
+				InPlaceOn(version.Get, func(v int) {
+					row := func() {
+						row := Box().Style(style.Width(200), style.Height(200))
+						m := ContextMenuBase(row, open)
+						m.Popup(func(panel Element) {
+							opened++
+							panel.Style(style.Width(80), Animate(&Transition{Animation: Animation{Duration: time.Second}, Opacity: true}), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+							for _, word := range []string{"Copy", "Move"} {
+								m.Item().Style(style.Height(20)).OnClick(func() { chosen = fmt.Sprint(word, " ", v) }).Children(func() { Text(word) })
+							}
+						})
+					}
+					if !list {
+						row()
+						return
+					}
+					List(func() []int { return []int{1} }, func(i int) int { return i }, func(int, ListRow) { row() }).Style(style.Width(200), style.Height(200))
+				})
+			}, 300, 300)
+			tt.Frame()
+			tt.RightClickAt(Point{60, 90})
+			tt.Frame()
+			tt.Advance(2 * time.Second)
+			tt.Key(0, KeyDown)
+			was, _ := tt.Find("Copy")
+			version.Set(1)
+			tt.Frame()
+			if now, ok := tt.Find("Copy"); !ok || now != was || was.X < 60 || was.Y < 90 {
+				t.Fatalf("the menu shows at %v, before at %v", now, was)
+			}
+			if opened != 2 || len(tt.e.layers) != 1 {
+				t.Errorf("opened %d times, %d layers", opened, len(tt.e.layers))
+			}
+			if list {
+				// Its rows are new, and the keys begin in the menu.
+				tt.Key(0, KeyDown)
+			}
+			if tt.Key(0, KeyEnter); chosen != "Copy 1" || open.Get() {
+				t.Errorf("chose %q, open %v", chosen, open.Get())
+			}
+			tt.Advance(2 * time.Second)
+			tt.RightClickAt(Point{100, 30})
+			tt.Frame()
+			if now, _ := tt.Find("Copy"); now.X-was.X != 40 || now.Y-was.Y != -60 {
+				t.Errorf("it opens at %v, first at %v", now, was)
+			}
+		})
+	}
+}
+
 // A part waits while something in it follows the pointer, and hovering it
 // tells what is around it nothing.
 func TestInPlaceWaitsAndHovers(t *testing.T) {

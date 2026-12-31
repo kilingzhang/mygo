@@ -72,6 +72,12 @@ type layer struct {
 	from    nodeID
 	fromGen uint32
 	byFrom  bool
+	// target is the element a context menu is of (ContextMenuBase), and
+	// madeFrom is from while a context menu is not open from its target
+	// (asked), which it gets back as the menu closes.
+	target      nodeID
+	madeFrom    nodeID
+	madeFromGen uint32
 	open    bool
 	// ghost says the layer is what a closed one left while its elements
 	// go to their Exit (transition.go): it takes no input, and goes once
@@ -85,6 +91,15 @@ type layer struct {
 	// meanwhile.
 	muted      bool
 	mutedFlags layerFlags
+}
+
+// asked has the layer, a context menu, show at at and go with from, the
+// element it was asked for on.
+func (l *layer) asked(e *engine, from nodeID, at Rect) {
+	if !l.byFrom {
+		l.madeFrom, l.madeFromGen = l.from, l.fromGen
+	}
+	l.at, l.from, l.fromGen, l.byFrom = at, from, e.n(from).gen, true
 }
 
 // layerFlags say how a layer treats input.
@@ -204,8 +219,13 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	l.owner = reactive.NewRoot()
 	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}
 	stays, instant := e.takes != nil && e.takes.opening(l), e.instant
-	e.instant = instant || stays
-	l.owner.Run(func() { c.in(l.root, 0, func() { fn(root) }) })
+	e.instant = instant || stays || e.opensAgain(l)
+	fill := func() { l.owner.Run(func() { c.in(l.root, 0, func() { fn(root) }) }) }
+	if stays {
+		e.takes.keepingFocus(fill)
+	} else {
+		fill()
+	}
 	e.instant = instant
 	if l.panel == 0 && l.flags&layerFill == 0 {
 		l.panel = l.root
@@ -214,15 +234,22 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 		// Opened from inside a hidden element: hidden with it.
 		e.muteLayer(l, true)
 	}
-	if l.flags&layerModal != 0 && !e.within(e.focused, l.root) {
-		// The focus goes into a modal layer: to its first element that
-		// takes it, or else to its panel, which then has the keys.
-		to := e.firstFocusable(l.root)
-		if to == 0 {
-			to = l.panel
-		}
-		e.setFocus(to, e.focusVisible)
+	if !stays { // takeover.built gives the focus on
+		e.focusInto(l)
 	}
+}
+
+// focusInto has the focus go into l if it is modal: to its first element that
+// takes it, or else to its panel, which then has the keys.
+func (e *engine) focusInto(l *layer) {
+	if l.flags&layerModal == 0 || e.within(e.focused, l.root) {
+		return
+	}
+	to := e.firstFocusable(l.root)
+	if to == 0 {
+		to = l.panel
+	}
+	e.setFocus(to, e.focusVisible)
 }
 
 // popLayer closes l, disposing what it made. When the focus was in it, it
