@@ -489,7 +489,7 @@ func Spinner() Element {
 		lead := ms * spokes / turn
 		if due := now.Add(time.Duration((lead+1)*turn/spokes-ms) * time.Millisecond); !due.Equal(next) {
 			next = due
-			c.After(due.Sub(now), func() {
+			e.scheduleDraw(due.Sub(now), func() {
 				next = time.Time{}
 				el.Repaint()
 			})

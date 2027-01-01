@@ -453,7 +453,7 @@ func (p *VideoPlayer) schedule(d time.Duration) {
 	if p.e == nil || p.e.closed || p.closed {
 		return
 	}
-	p.timer = p.e.schedule(max(d, 0), p.tick)
+	p.timer = p.e.scheduleDraw(max(d, 0), p.tick)
 }
 
 func (p *VideoPlayer) cancelTick() {

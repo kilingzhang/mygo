@@ -87,7 +87,7 @@ func (p *Painter) AnimationFrameRate(fps float32) {
 		return // a timer paints it already
 	}
 	pc.due[id] = gen
-	e.schedule(d, func() {
+	e.scheduleDraw(d, func() {
 		delete(pc.due, id)
 		if e.alive(id, gen) {
 			pc.timing = true

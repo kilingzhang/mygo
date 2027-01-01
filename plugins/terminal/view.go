@@ -65,7 +65,7 @@ func View(t *Terminal) ui.Element {
 	refresh := func() {
 		queued.Store(false)
 		if v.root == root {
-			v.refresh()
+			v.refreshAlone()
 		}
 	}
 	draw := func() {
@@ -369,9 +369,11 @@ type view struct {
 	shownHover        linkSpans
 	reportedLink      hoveredLink
 	reportedSelection SelectionState
-	shownImages       []shownImage
-	shownVirtual      int
-	shownOverlay      overlayLook
+	// told counts what the view told the app, for refreshAlone.
+	told         int
+	shownImages  []shownImage
+	shownVirtual int
+	shownOverlay overlayLook
 
 	keys    *vt.KeyEncoder
 	mouse   *vt.MouseEncoder
@@ -535,8 +537,18 @@ func (v *view) after(slot *func(), d time.Duration) {
 	}
 	*slot = v.c.After(d, func() {
 		*slot = nil
-		v.refresh()
+		v.refreshAlone()
 	})
+}
+
+// refreshAlone is refresh for what came from the program or the clock: no
+// handler of the app (ui.AfterHandlers), unless it told the app something.
+func (v *view) refreshAlone() {
+	told := v.told
+	v.refresh()
+	if v.told == told {
+		ui.SkipAfterHandlers()
+	}
 }
 
 // cancel stops the timer in slot.
@@ -692,10 +704,12 @@ func (v *view) refresh() {
 	if searched != v.searched {
 		v.searched = searched
 		if t.opts.OnSearch != nil {
+			v.told++
 			t.opts.OnSearch(searched)
 		}
 	}
 	if nearTop {
+		v.told++
 		t.opts.OnNearTop()
 	}
 	if searching {
@@ -1108,6 +1122,7 @@ func (v *view) answerRead(term *vt.Terminal, r *clipboardRequest) bool {
 	if on := t.opts.OnClipboardRequest; on != nil {
 		if !r.asked {
 			r.text, r.asked = v.c.Clipboard().Text(), true
+			v.told++
 			on(ClipboardRequest{
 				Mimes:   slices.Clone(r.mimes),
 				List:    r.list,
@@ -1992,6 +2007,7 @@ func (v *view) copy(clear bool) bool {
 // clipboard.
 func (v *view) copied(text string, by CopySource) {
 	if on := v.t.opts.OnCopy; on != nil {
+		v.told++
 		on(text, by)
 	}
 }

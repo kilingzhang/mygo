@@ -942,6 +942,8 @@ type timer struct {
 	at   time.Time
 	fn   func()
 	stop func()
+	// paints says that it only draws something again (scheduleDraw).
+	paints bool
 }
 
 // clock returns the time: the window's, or a Tester's.
@@ -952,10 +954,21 @@ func (e *engine) clock() time.Time { return e.host.now() }
 // window closed, the host's wake for it is stopped too, which would hold
 // the window until it came.
 func (e *engine) schedule(d time.Duration, fn func()) (cancel func()) {
+	return e.scheduleTimer(d, &timer{fn: fn})
+}
+
+// scheduleDraw is schedule for what draws something again or writes a signal of
+// the package's own, as a caret that blinks: no handler of the app, which
+// AfterHandlers would hear of with each of its turns.
+func (e *engine) scheduleDraw(d time.Duration, fn func()) (cancel func()) {
+	return e.scheduleTimer(d, &timer{fn: fn, paints: true})
+}
+
+func (e *engine) scheduleTimer(d time.Duration, t *timer) (cancel func()) {
 	if e.closed {
 		return func() {}
 	}
-	t := &timer{at: e.clock().Add(d), fn: fn}
+	t.at = e.clock().Add(d)
 	e.timers = append(e.timers, t)
 	t.stop = e.host.wakeAt(t.at)
 	return func() {
@@ -996,7 +1009,11 @@ func (e *engine) runTimers(now time.Time) {
 		e.timers = slices.Delete(e.timers, i, i+1)
 		// Run with others due, its own wake has not come yet.
 		t.halt()
-		e.handle(t.fn)
+		if t.paints {
+			e.handleFrame(t.fn)
+		} else {
+			e.handle(t.fn)
+		}
 	}
 }
 

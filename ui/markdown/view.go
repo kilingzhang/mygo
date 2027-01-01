@@ -651,6 +651,7 @@ func (st *viewState) update(text string, streaming bool) {
 	} else if !st.ticking {
 		st.ticking = true
 		st.stopTick = st.c.After(16*time.Millisecond, func() {
+			ui.SkipAfterHandlers()
 			st.ticking = false
 			st.tick.Update(func(n int) int { return n + 1 })
 		})

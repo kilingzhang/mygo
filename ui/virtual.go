@@ -350,7 +350,7 @@ type virtual[T any, K comparable] struct {
 	rows   map[K]*vrow[T, K]
 	byNode map[nodeID]*vrow[T, K]
 	order  []*vrow[T, K]
-	pass  uint32
+	pass   uint32
 	// What the last layout found: the rows in view, the size of the view,
 	// the gap between rows, the height of the content, the one it had as the
 	// container was last measured (told), and whether the view shows the end.
@@ -1524,7 +1524,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	if capped && v.off < 0 {
 		v.upLeft = -v.off // re-aim next layout instead of discarding it
-		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+		v.e.scheduleDraw(0, func() { v.e.mark(v.id, dirtyWindow) })
 	}
 	v.off = max(v.off, 0)
 	if v.held != nil {
@@ -1557,7 +1557,7 @@ func (v *virtual[T, K]) layout(full bool) {
 			// the next frame, so the re-aim does not spend this
 			// frame's mount budget again.
 			v.wantFrames++
-			v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+			v.e.scheduleDraw(0, func() { v.e.mark(v.id, dirtyWindow) })
 		} else {
 			v.want, v.wantFrames = -1, 0
 		}
@@ -1627,7 +1627,7 @@ func (v *virtual[T, K]) layout(full bool) {
 				v.off += h + gap
 			}
 			if capped {
-				v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+				v.e.scheduleDraw(0, func() { v.e.mark(v.id, dirtyWindow) })
 			}
 			v.off = max(v.off, 0)
 			continue
@@ -3112,7 +3112,7 @@ func (v *virtual[T, K]) keepHeld() {
 		v.off += h + gap
 	}
 	if capped {
-		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+		v.e.scheduleDraw(0, func() { v.e.mark(v.id, dirtyWindow) })
 	}
 	v.off = max(v.off, 0)
 }

@@ -39,6 +39,7 @@ func (ed *editor) blinks() bool {
 
 // blinkTurn shows or hides the caret, and waits for the next turn.
 func (ed *editor) blinkTurn() {
+	ui.SkipAfterHandlers()
 	ed.blinkCancel = nil
 	if !ed.blinks() {
 		ed.blinkOn = true

@@ -85,6 +85,7 @@ func Image(url string, o ...Options) ui.Element {
 	stop := func() {}
 	var fade func()
 	fade = func() {
+		ui.SkipAfterHandlers()
 		k := float32(c.Now().Sub(came)) / float32(fadeTime)
 		if k >= 1 {
 			opacity.Set(1)

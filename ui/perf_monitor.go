@@ -187,7 +187,7 @@ func (p *perfMonitor) end() {
 // came by then.
 func (p *perfMonitor) tellIn(d time.Duration) {
 	p.rests = d != perfEvery
-	p.cancel = p.e.schedule(d, func() {
+	p.cancel = p.e.scheduleDraw(d, func() {
 		p.cancel = nil
 		if p.since == 0 {
 			// None but those that showed what was told.

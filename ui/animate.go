@@ -58,7 +58,7 @@ func (p *Painter) RepaintAfter(d time.Duration) {
 		}
 		t.cancel()
 	}
-	cancel := e.schedule(at.Sub(e.clock()), func() {
+	cancel := e.scheduleDraw(at.Sub(e.clock()), func() {
 		delete(rt.due, id)
 		if e.alive(id, gen) {
 			e.mark(id, dirtyPaint)

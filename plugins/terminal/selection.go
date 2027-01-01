@@ -113,6 +113,7 @@ func (v *view) selectionLayout() selectionGrid {
 func (v *view) reportSelection(selection SelectionState) {
 	if on := v.t.opts.OnSelectionChange; on != nil && selection != v.reportedSelection {
 		v.reportedSelection = selection
+		v.told++
 		on(selection)
 	}
 }

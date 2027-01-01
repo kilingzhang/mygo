@@ -242,7 +242,7 @@ func (t *scrollTracks) refresh() {
 		s.active.Set(on)
 	}
 	if any && t.look == nil {
-		t.look = t.e.schedule(activeLooks, func() {
+		t.look = t.e.scheduleDraw(activeLooks, func() {
 			t.look = nil
 			t.refresh()
 		})

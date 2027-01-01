@@ -84,7 +84,7 @@ func (e *engine) armBarFlash() {
 	if earliest.IsZero() {
 		return
 	}
-	e.barFlashStop = e.schedule(earliest.Sub(now), e.wakeBarFlashes)
+	e.barFlashStop = e.scheduleDraw(earliest.Sub(now), e.wakeBarFlashes)
 }
 
 // wakeBarFlashes runs when the earliest overlay scroll bar hold ends:
@@ -124,7 +124,7 @@ func (e *engine) wakeBarFlashes() {
 	}
 	e.barFlashes = kept
 	if !earliest.IsZero() {
-		e.barFlashStop = e.schedule(max(earliest.Sub(now), 0), e.wakeBarFlashes)
+		e.barFlashStop = e.scheduleDraw(max(earliest.Sub(now), 0), e.wakeBarFlashes)
 	}
 }
 

@@ -679,7 +679,7 @@ func (f *fingers) textTapped(tap textTap, pressed, countAt nodeID) {
 	e.mark(e.root, dirtyPaint)
 	if overscrollKind == overscrollStretch && !c.isReadOnly() {
 		// The caret's handle goes after a while.
-		e.schedule(caretHandleFor, func() { e.mark(e.root, dirtyPaint); e.wake() })
+		e.scheduleDraw(caretHandleFor, func() { e.mark(e.root, dirtyPaint); e.wake() })
 	}
 	e.wake()
 }

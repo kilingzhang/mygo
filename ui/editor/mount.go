@@ -1276,6 +1276,7 @@ func (ed *editor) startBlink() {
 	gen := ed.blinkGen
 	var tick func()
 	tick = func() {
+		ui.SkipAfterHandlers()
 		if gen != ed.blinkGen || ed.c == nil {
 			return
 		}

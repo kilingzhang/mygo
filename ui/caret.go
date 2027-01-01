@@ -39,7 +39,7 @@ func (e *engine) restartBlink(id nodeID) {
 	}
 	b.since = e.clock()
 	if !e.unfocused {
-		b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+		b.cancel = e.scheduleDraw(blinkInterval, e.blinkTurn)
 	}
 }
 
@@ -77,7 +77,7 @@ func (e *engine) blinkTurn() {
 	}
 	b.on = !b.on
 	e.mark(b.id, dirtyPaint)
-	b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+	b.cancel = e.scheduleDraw(blinkInterval, e.blinkTurn)
 }
 
 // caretShown reports whether the caret of the input id shows now.
