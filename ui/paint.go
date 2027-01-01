@@ -191,6 +191,9 @@ func (e *engine) paint() {
 	clear(e.canvasDraws)
 	clear(e.canvasRedo)
 	e.canvasDraws, e.canvasRedo = e.canvasDraws[:0], e.canvasRedo[:0]
+	if e.films != nil {
+		e.films.settle(cur, cur)
+	}
 	e.text.EndFrame()
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
@@ -418,6 +421,9 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 	}
 	e.opaqueUnder = e.painter.under[:0]
 	e.painter = Painter{}
+	if ok && e.films != nil {
+		e.films.settle(prev, cur)
+	}
 	cur.Reset(0, 0, scene.Color{})
 	e.text.EndFrame()
 	if ok {
@@ -1279,7 +1285,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if xe != nil && xe.more.draw != nil {
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
-		xe.more.draw(p, box)
+		p.custom(id, false, start[0], xe.more.draw, box)
 		p.drawnInk(id, box, from, spilled, true)
 	}
 	if n.kind == kindText {
@@ -1297,7 +1303,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		if xe != nil && xe.more.drawOver != nil {
 			p.at = id
 			from, spilled := len(p.s.Ops), e.spilled()
-			xe.more.drawOver(p, box)
+			p.custom(id, true, start[0], xe.more.drawOver, box)
 			p.drawnInk(id, box, from, spilled, xe.more.draw == nil && !xe.drawsText())
 		}
 		if xe != nil && xe.more.rules != nil && xe.more.rules.debug {
@@ -1385,7 +1391,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if xe != nil && xe.more.drawOver != nil {
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
-		xe.more.drawOver(p, box)
+		p.custom(id, true, start[0], xe.more.drawOver, box)
 		p.drawnInk(id, box, from, spilled, xe.more.draw == nil && !xe.drawsText())
 	}
 	if xe != nil && xe.more.rules != nil && xe.more.rules.debug {

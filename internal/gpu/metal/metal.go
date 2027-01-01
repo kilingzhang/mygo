@@ -478,9 +478,11 @@ type Renderer struct {
 	// drawable (present.go).
 	synced           bool
 	holes, nextHoles []holeShape
-	holeClips        []int
-	pre              presenter
-	pending          pendingFrame
+	// films are what Core Animation plays over the frame (film.go).
+	films     films
+	holeClips []int
+	pre       presenter
+	pending   pendingFrame
 	// post runs a function on the main thread (SetPost), fetched has the
 	// presenter's thread draw pending through it, and wake is what Ready
 	// was given while a frame was pending.
@@ -1997,8 +1999,10 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// changes, presents with the Core Animation transaction, so that they
 	// show together, as during a live resize. Others, holes that stay
 	// where they were included, present as soon as the GPU has them,
-	// sparing a commit of the transaction for each.
-	sync := (changed || movedHoles) && withTransactions
+	// sparing a commit of the transaction for each. Films that come, go
+	// or move do so in the transaction too.
+	films := r.filmsChange(s)
+	sync := (changed || movedHoles || films) && withTransactions
 	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync || changed {
 		// A drawable fetched before the layer changed, of its old format
@@ -2013,7 +2017,10 @@ func (r *Renderer) render(s *scene.Scene) error {
 	}
 	r.diff.Wide = r.wide
 	damage, known := r.diff.Diff(s)
-	if known && len(damage) == 0 && !sync {
+	if known && len(damage) == 0 && (!sync || !changed && !movedHoles) {
+		if films {
+			inTransaction(func() { r.playFilms(s) })
+		}
 		r.redrew = redrewNothing
 		return nil
 	}
@@ -2060,7 +2067,14 @@ func (r *Renderer) render(s *scene.Scene) error {
 		r.attachMetrics(cb)
 		send(cb, "commit")
 		send(cb, "waitUntilScheduled")
-		send(drawable, "present")
+		if films || changed && len(r.films.shown) > 0 {
+			inTransaction(func() {
+				send(drawable, "present")
+				r.playFilms(s)
+			})
+		} else {
+			send(drawable, "present")
+		}
 	} else {
 		r.recordPresent(true)
 		r.attachMetrics(cb)
@@ -2451,6 +2465,7 @@ func (r *Renderer) Release() {
 	pool(func() {
 		r.waitLast()
 		r.releaseMetrics()
+		inTransaction(func() { r.playFilms(&scene.Scene{}) })
 		if r.layer != 0 {
 			tx := class("CATransaction")
 			send(tx, "begin")

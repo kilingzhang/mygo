@@ -565,6 +565,11 @@ type engine struct {
 	// a *sizeWatches (elsize.go), and hooks the functions the app runs
 	// after each frame, a *frameHooks (afterframe.go).
 	matches, inViews, truncs, pacing, repaints, inMotion, sizes, hooks any
+	// films has the system play the drawings that repeat (film.go), and
+	// drawAsks counts the frames drawings asked for, which tells it of one
+	// that asks for others than its own.
+	films    filmer
+	drawAsks uint64
 	// unpace has the display refresh at its own rate again, for a frame
 	// asked for while the drawings asking for a rate had it refresh less
 	// often (framerate.go); nil until one asks.

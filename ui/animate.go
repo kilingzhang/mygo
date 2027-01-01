@@ -18,6 +18,7 @@ import (
 // painted, so it asks for none until it comes back into view.
 func (p *Painter) AnimationFrame() {
 	if p.at != 0 && !p.copying {
+		p.e.drawAsks++
 		p.e.again = append(p.e.again, movingRef{p.at, p.e.n(p.at).gen})
 		p.e.frameAhead()
 	}
@@ -45,6 +46,7 @@ func (p *Painter) RepaintAfter(d time.Duration) {
 		return
 	}
 	e := p.e
+	e.drawAsks++
 	rt, _ := e.repaints.(*repaintTimers)
 	if rt == nil {
 		rt = &repaintTimers{due: map[nodeID]repaintTimer{}}

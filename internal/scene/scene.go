@@ -416,6 +416,9 @@ type Scene struct {
 	Frame, KeptFrom uint64
 	Kept            []KeptRun
 	keptSpare       []KeptRun // KeepSame's
+	// Films are what the system plays over the frame, for a renderer that
+	// has it do so. They draw nothing in the frame.
+	Films []*Film
 }
 
 // KeptRun is a run of the ops of a scene copied from the one painted
@@ -583,6 +586,8 @@ func (s *Scene) Reset(width, height int, color Color) {
 	s.Canvases = s.Canvases[:0]
 	s.Frame, s.KeptFrom = 0, 0
 	s.Kept = s.Kept[:0]
+	clear(s.Films)
+	s.Films = s.Films[:0]
 }
 
 var lastImageID atomic.Uint64

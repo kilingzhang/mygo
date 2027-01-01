@@ -90,6 +90,10 @@ type invalidator interface{ Invalidate() }
 // frame as one is let go, in which the scene renders again.
 type deferringRenderer interface{ Deferred() bool }
 
+// filmRenderer is a GPU renderer that has the system play the films of scenes
+// (scene.Scene.Films): PlaysFilms reports whether it does so now.
+type filmRenderer interface{ PlaysFilms() bool }
+
 // skippingRenderer is a GPU renderer that paces the frames following each
 // other only as it presents one (Direct3D's): a frame that renders
 // nothing, as one in which a frame loop changed nothing, tells it
@@ -977,6 +981,9 @@ func (h *windowHost) present(s *scene.Scene) {
 		}
 		return
 	}
+	if h.e.films != nil && len(s.Films) > 0 {
+		h.e.films.lost()
+	}
 	// Moving layers on whole pixels: copied, not resampled, every frame.
 	h.soft.Snap = true
 	damage := h.soft.Render(s)
@@ -1197,6 +1204,12 @@ func (h *windowHost) render(s *scene.Scene) bool {
 		h.makeGPU()
 	}
 	return false
+}
+
+// playsFilms reports whether the window's renderer plays films.
+func (h *windowHost) playsFilms() bool {
+	g, ok := h.gpu.(filmRenderer)
+	return ok && g.PlaysFilms()
 }
 
 // retryLater has a frame try the GPU again after a wait, longer after

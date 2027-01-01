@@ -48,6 +48,7 @@ func (p *Painter) AnimationFrameRate(fps float32) {
 		return
 	}
 	e := p.e
+	e.drawAsks++
 	hz := float32(0)
 	rh, _ := e.host.(refreshHost)
 	if rh != nil {

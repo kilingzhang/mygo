@@ -392,6 +392,7 @@ func (p *Painter) RepaintNext() {
 		return
 	}
 	e := p.e
+	e.drawAsks++
 	e.again = append(e.again, movingRef{p.id, e.n(p.id).gen})
 }
 
