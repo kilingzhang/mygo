@@ -199,3 +199,27 @@ func TestListKeepBelow(t *testing.T) {
 		t.Errorf("the row at the top moved from %v to %v", was, now)
 	}
 }
+
+// The row can stand below the top too, under the end of the one before it.
+func TestListStageBelowTheTop(t *testing.T) {
+	answer := NewSignal(20)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(NewSignalFunc(ints(3), nil), self, func(i int, r ListRow) {
+			Box().Style(style.Dynamic(func() style.Attr {
+				if i == 2 {
+					return style.Height(float32(answer.Get()))
+				}
+				return style.Height(18)
+			}))
+		}).RowStyle(laFlat).FollowEnd().Stage(func() (int, float32, bool) { return 1, -10, true })
+	}, 300, 400)
+	for _, h := range []int{20, 300, 900} {
+		answer.Set(h)
+		tt.Frame()
+		if r, ok := rowBox(l, 1); !ok || abs32(r.Y-l.Bounds().Y-10) > 0.01 || !l.Staged() {
+			t.Fatalf("an answer of %d: the row is at %v (%v), staged %v", h, r.Y-l.Bounds().Y, ok, l.Staged())
+		}
+	}
+	checkRows(t, l)
+}

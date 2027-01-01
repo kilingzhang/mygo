@@ -1942,7 +1942,15 @@ func (v *virtual[T, K]) staged() bool {
 		return false
 	}
 	i, into, ok := v.stage()
-	return ok && i == v.anchor && math.Abs(v.off-float64(into)) < 1
+	if !ok || i < v.anchor || i >= v.last {
+		return false
+	}
+	// Above it is less than into tells, when that is less than 0.
+	below := -v.off
+	for j := v.anchor; j < i && below <= -float64(into)+1; j++ {
+		below += v.height(j) + float64(v.gap)
+	}
+	return math.Abs(below+float64(into)) < 1
 }
 
 // glideToEnd has the next layout start a glide to the end, from where the rows
