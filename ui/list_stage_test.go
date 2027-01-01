@@ -144,3 +144,58 @@ func TestListFollowWhile(t *testing.T) {
 		t.Fatal("it does not follow its end")
 	}
 }
+
+// KeepBelow: older rows come in under the one at the top of the list, and what
+// was read stays where it is, also in a list scrolled to its top.
+func TestListKeepBelow(t *testing.T) {
+	older := func(from int) []int { // 1000 is the button over the rows
+		list := []int{1000}
+		for i := from; i < 100; i++ {
+			list = append(list, i)
+		}
+		return list
+	}
+	items := NewSignalFunc(older(60), nil)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, func(i int, r ListRow) { Box().Style(style.Height(varied(i))) }).RowStyle(laFlat).
+			KeepBelow(func(i int) bool { return i == 1000 })
+	}, 300, 400)
+	place := func(item int) float32 {
+		t.Helper()
+		for i, it := range items.Get() {
+			if it == item {
+				r, ok := rowBox(l, i)
+				if !ok {
+					t.Fatalf("the row of %d is not made", item)
+				}
+				return r.Y
+			}
+		}
+		t.Fatalf("there is no %d", item)
+		return 0
+	}
+	for _, step := range []struct {
+		scroll float32
+		from   int
+		row    int
+	}{{0, 40, 60}, {-10_000, 20, 40}, {0, 19, 40}, {300, 5, 55}} {
+		tt.Scroll(Point{100, 200}, 0, step.scroll)
+		tt.Frame()
+		was := place(step.row)
+		items.Set(older(step.from))
+		tt.Frame()
+		if now := place(step.row); abs32(now-was) > 0.01 {
+			t.Errorf("rows from %d on: that of %d moved from %v to %v", step.from, step.row, was, now)
+		}
+		checkRows(t, l)
+	}
+	// Rows that only change, or come below, move nothing.
+	tt.Scroll(Point{100, 200}, 0, -10_000)
+	was := place(1000)
+	items.Set(append(older(5), 2000))
+	tt.Frame()
+	if now := place(1000); now != was {
+		t.Errorf("the row at the top moved from %v to %v", was, now)
+	}
+}

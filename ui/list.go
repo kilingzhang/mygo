@@ -1055,6 +1055,16 @@ func (l *ListElement[T, K]) HoldRow(fn func() (i int, y float32, ok bool)) *List
 	return l
 }
 
+// KeepBelow says which rows do not hold the view: while such a row is at its
+// top, the first one below it that is none keeps its place as the items change.
+// What comes in between the two so comes in above the view, as older messages do
+// under the button at the top of a chat that loads them.
+func (l *ListElement[T, K]) KeepBelow(fn func(item T) bool) *ListElement[T, K] {
+	v := l.v
+	v.keepBelow = func(i int) bool { return fn(v.at(i)) }
+	return l
+}
+
 // OnWidth tells fn the width of the list's view, which its rows are as
 // wide as, as it first lays out and whenever it changes, before it makes
 // the rows in view: a row made then knows how wide it is to be, as an

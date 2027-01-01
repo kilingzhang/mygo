@@ -221,6 +221,10 @@ type virtual[T any, K comparable] struct {
 	upLeft    float64
 	anchorKey K
 	keyed     bool
+	// keepBelow says which rows do not hold the view (ListElement.KeepBelow);
+	// below is then the first row that does, as the last layout left it.
+	keepBelow func(i int) bool
+	below     belowMark[K]
 	// keepOffset keeps the anchor row's index, rather than its item, as
 	// the items change (ListElement.KeepOffset).
 	keepOffset bool
@@ -1326,6 +1330,12 @@ func (v *virtual[T, K]) sync() {
 			moved = i - v.anchor
 			v.anchor = i
 		}
+		if b := v.below; b.seen && v.off == b.at {
+			if i, ok := v.find(b.key, b.row, false); ok && i-b.row != moved {
+				moved = i - b.row
+				v.anchor, v.off = i, b.off
+			}
+		}
 	}
 	if v.fixed == 0 {
 		// The heights known stay with the rows around the anchor, as
@@ -1720,6 +1730,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	if v.n > 0 {
 		v.anchorKey, v.keyed = v.keyOf(v.at(v.anchor)), true
+	}
+	if v.keepBelow != nil {
+		v.noteBelow()
 	}
 	if v.hold != nil {
 		v.noteHeld(t)
@@ -2976,6 +2989,30 @@ func (v *virtual[T, K]) rowOfNode(target nodeID) *vrow[T, K] {
 		}
 	}
 	return nil
+}
+
+// belowMark is the row that holds the view in place of those above it
+// (KeepBelow): its key and index, and how far its top was above the view's,
+// less than 0 as it is below, when the anchor's was at above it.
+type belowMark[K comparable] struct {
+	seen    bool
+	key     K
+	row     int
+	off, at float64
+}
+
+// noteBelow notes the row that holds the view, if the one at its top does not.
+func (v *virtual[T, K]) noteBelow() {
+	v.below = belowMark[K]{}
+	i, off := v.anchor, v.off
+	for i < v.last && v.keepBelow(i) {
+		off -= v.height(i) + float64(v.gap)
+		i++
+	}
+	if i == v.anchor || i >= v.last {
+		return
+	}
+	v.below = belowMark[K]{seen: true, key: v.keyOf(v.at(i)), row: i, off: off, at: v.off}
 }
 
 // heldPoint is where a layout left the point a list holds (HoldRow): y

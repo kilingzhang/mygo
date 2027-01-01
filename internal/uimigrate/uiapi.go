@@ -238,7 +238,7 @@ var uiMethods = set(
 	"Groups", "Handle", "HasPopup", "Header", "HeaderCell", "HeaderMenu", "Hidden",
 	"HighlightText", "HitTest", "HoldPlace", "HoldRow", "Hovering", "ID", "IgnoreInput",
 	"InView", "Increase", "Indent", "Input", "InputMethod", "Invalid", "ItemDisabled",
-	"ItemLabel", "Keep", "KeepAccent", "KeepFocus", "KeepOffset", "KeepOpen",
+	"ItemLabel", "Keep", "KeepAccent", "KeepBelow", "KeepFocus", "KeepOffset", "KeepOpen",
 	"KeepScrollbars", "Key", "KeyShortcuts", "Keyboard", "KeyboardDismiss", "Label",
 	"LabelledBy", "Lang", "LayoutBounds", "Length", "Level", "Limits", "LimitsFunc",
 	"LineRect", "Lines", "LocalToWindow", "MadeWhileShown", "Mask", "Masked", "Material",
