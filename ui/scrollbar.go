@@ -873,7 +873,7 @@ func (e *engine) scrollBar(id nodeID, xe *nodeExt, dx, dy float32) {
 	}
 	if xe.scroll.virt != nil && xe.scroll.onScroll != nil {
 		fn := xe.scroll.onScroll
-		e.handle(func() {
+		e.handleScroll(xe, func() {
 			if dx != 0 {
 				fn(dx, 0)
 			}

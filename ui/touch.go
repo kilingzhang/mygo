@@ -1460,7 +1460,7 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 			takes := func(dx, dy float32) (took bool) {
 				// What OnScroll hears: a finger's moves, as a touchpad's.
 				e.wheel = ScrollEvent{X: x, Y: y, DX: dx, DY: dy, Precise: true, Momentum: momentum, Mods: e.mods}
-				e.handle(func() { took = fn(dx, dy) })
+				e.handleScroll(xe, func() { took = fn(dx, dy) })
 				return took
 			}
 			if takes(dx, dy) {
@@ -1517,13 +1517,13 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 		if axis == 1 {
 			off, _, _ := vl.bar()
 			fn := xe.scroll.onScroll
-			e.handle(func() { fn(0, d) })
+			e.handleScroll(xe, func() { fn(0, d) })
 			off2, _, _ := vl.bar()
 			went = float32(off2 - off)
 		} else {
 			x0, _ := sideLimits(vl)
 			fn := xe.scroll.onScroll
-			e.handle(func() { fn(d, 0) })
+			e.handleScroll(xe, func() { fn(d, 0) })
 			x1, _ := sideLimits(vl)
 			went = x1 - x0
 		}

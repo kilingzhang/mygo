@@ -14,8 +14,9 @@ var afterHandlers func()
 //	var changes ui.Signal[int]
 //	ui.AfterHandlers(func() { changes.Update(func(n int) int { return n + 1 }) })
 //
-// The package's own signals, as an element's size or whether the pointer
-// is over it, change without it. What runs with every frame does not call
+// The package's own signals, as an element's size, whether the pointer is
+// over it or how far a list is scrolled, change without it, and so does
+// what a Placer places. What runs with every frame does not call
 // it, AnimationFrame's functions and those that wait for a frame to be
 // shown, nor does mygo.RunOnMain: they write the signal themselves. A
 // Tester calls it before each Frame and Advance too, as a test may change
@@ -32,10 +33,22 @@ var noAfterHandlers bool
 func SkipAfterHandlers() { noAfterHandlers = true }
 
 // handleFrame is handle for what runs with every frame, and for what only sets a
-// signal of the package itself.
+// signal of the package itself. It may run within a handler of the app, which
+// still has AfterHandlers' function run after it if fn skips that.
 func (e *engine) handleFrame(fn func()) {
 	defer e.ctx.enter()()
+	defer func(outer bool) { noAfterHandlers = outer }(noAfterHandlers)
 	reactive.Handle(fn)
+}
+
+// handleScroll runs fn, which scrolls x: a handler of the app where that is its
+// OnScroll, and the package's own where a list or a text moves what it shows.
+func (e *engine) handleScroll(x *nodeExt, fn func()) {
+	if x.scroll.appScroll {
+		e.handle(fn)
+		return
+	}
+	e.handleFrame(fn)
 }
 
 // stateMayHaveChanged is a handler that did nothing.

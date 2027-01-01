@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 func TestAfterHandlers(t *testing.T) {
@@ -80,6 +83,46 @@ func TestSkipAfterHandlers(t *testing.T) {
 	}
 	if again := count("Loud"); again != loud {
 		t.Fatalf("the click after it has %d, want %d", again, loud)
+	}
+}
+
+// TestScrollingAListIsNoHandler has a list that scrolls followed by nothing, and
+// an OnScroll of the app's by what AfterHandlers set.
+func TestScrollingAListIsNoHandler(t *testing.T) {
+	runs := 0
+	AfterHandlers(func() { runs++ })
+	defer AfterHandlers(nil)
+
+	rows := make([]int, 500)
+	for i := range rows {
+		rows[i] = i
+	}
+	scrolled := func(many, heard bool) int {
+		tt := NewTester(func() {
+			box := Box().Style(style.Height(100)).Children(func() {
+				if !many {
+					return
+				}
+				List(rows, func(i int) int { return i }, func(i int, _ ListRow) { Text("row " + strconv.Itoa(i) + ".") }).Style(style.Height(100))
+			})
+			if heard {
+				box.OnScroll(func(ScrollEvent) bool { return false })
+			}
+		}, 300, 100)
+		defer tt.Close()
+		tt.Frame()
+		before := runs
+		tt.Scroll(Point{50, 50}, 0, 3000)
+		n := runs - before
+		tt.Frame()
+		if tt.HasText("row 0.") {
+			t.Fatal("the list did not scroll")
+		}
+		return n
+	}
+	rest, quiet, heard := scrolled(false, false), scrolled(true, false), scrolled(true, true)
+	if quiet != rest || heard != rest+1 {
+		t.Fatalf("scrolling over nothing has %d, one that scrolls %d, and one under an OnScroll %d, want one more there only", rest, quiet, heard)
 	}
 }
 

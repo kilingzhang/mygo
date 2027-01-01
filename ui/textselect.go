@@ -665,7 +665,7 @@ func selectEdgeStep(e *engine, id nodeID, dx, dy float32) bool {
 	}
 	if w, ok := x.scroll.virt.(wheeler); ok {
 		moved := false
-		e.handle(func() {
+		e.handleFrame(func() {
 			e.stopScroll(id)
 			e.stopWheel(id)
 			moved = w.wheelBy(dx, dy)
@@ -677,7 +677,7 @@ func selectEdgeStep(e *engine, id nodeID, dx, dy float32) bool {
 	}
 	moved := false
 	fn := x.scroll.onScroll
-	e.handle(func() { moved = fn(dx, dy) })
+	e.handleScroll(x, func() { moved = fn(dx, dy) })
 	return moved
 }
 

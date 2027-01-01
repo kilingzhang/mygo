@@ -891,7 +891,7 @@ func (e *engine) track(p Point) {
 	r := e.absRect(id)
 	p = e.unpose(id, p)
 	var c style.CursorShape
-	e.handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
+	e.handleFrame(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 || own {
 		e.updateCursor()
 	} else if c != e.cursor {
@@ -1886,7 +1886,7 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 		if x := e.ext[id]; x != nil && x.scroll.onScroll != nil && x.scroll.virt == nil {
 			took := false
 			fn := x.scroll.onScroll
-			e.handle(func() { took = fn(hdx, hdy) })
+			e.handleScroll(x, func() { took = fn(hdx, hdy) })
 			if took {
 				return true, true
 			}
@@ -1917,7 +1917,7 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 				off, _, _ := x.scroll.virt.bar()
 				took := false
 				fn := x.scroll.onScroll
-				e.handle(func() { took = fn(hdx, hdy) })
+				e.handleScroll(x, func() { took = fn(hdx, hdy) })
 				if took {
 					e.tipsScrolled(id)
 					if x.scroll.snap != nil && precise {

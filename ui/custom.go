@@ -62,7 +62,7 @@ func (pl *placer) layout(full bool) {
 	// what Place set woke run after it: what they change inside the
 	// element, having been placed, has it place again, in another round
 	// of the frame's layout (mark).
-	e.handle(func() {
+	e.handleFrame(func() {
 		saved := e.windowing
 		e.windowing = pl.id
 		defer func() { e.windowing = saved }()

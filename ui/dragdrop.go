@@ -751,7 +751,7 @@ func (e *engine) edgeStep(id nodeID, dx, dy float32) bool {
 	moved := false
 	if x.scroll.virt != nil {
 		fn := x.scroll.onScroll
-		e.handle(func() { moved = fn(dx, dy) })
+		e.handleScroll(x, func() { moved = fn(dx, dy) })
 	} else {
 		sx, sy := x.scroll.scrollX, x.scroll.scrollY
 		e.scrollBy(id, dx, dy)
