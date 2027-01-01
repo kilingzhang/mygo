@@ -71,6 +71,8 @@ func (e *engine) more() *inputState {
 // inputTaker is an element's inputExt as hit testing reaches it.
 type inputTaker interface {
 	takes(p Point, r Rect) bool
+	// passes reports whether the pointer goes through all of it.
+	passes() bool
 }
 
 // inputOf returns the inputExt of id, made on first use.
@@ -100,6 +102,8 @@ func (in *inputExt) takes(p Point, r Rect) bool {
 	}
 	return in.hit == nil || in.hit(p.X, p.Y, r)
 }
+
+func (in *inputExt) passes() bool { return in.pass }
 
 // watch has fn see each of the surface's events before the engine
 // handles it.
@@ -140,14 +144,10 @@ func (el Element) PassThrough[V BoolValue](v V) Element {
 				return
 			}
 			e.inputOf(id).pass = on
-			if e.n(id).laid {
-				e.rehover()
-			} else {
-				// One just made is under the pointer once it laid out,
-				// as the frame rehovers: not in the body making it, where
-				// a tooltip showing at once would write in an owned scope.
-				e.moved++
-			}
+			// One just made is under the pointer once it laid out, as the
+			// frame rehovers: not in the body making it, where a tooltip
+			// showing at once would write in an owned scope.
+			e.letsPointerBy(id)
 		})
 	}
 	return el

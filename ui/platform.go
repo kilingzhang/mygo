@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
 )
@@ -82,17 +84,33 @@ func (e *engine) contentBox(id nodeID) Rect {
 }
 
 // takesPointer reports whether id takes the pointer, as the hit test
-// finds it.
+// finds it: somewhere in its box, where HitTest says.
 func (e *engine) takesPointer(id nodeID) bool {
 	n := e.n(id)
 	if n.kind == kindGroup {
 		return false
 	}
+	x := e.ext[id]
+	if x != nil && x.more.in != nil && x.more.in.passes() {
+		return false
+	}
 	if n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 		return true
 	}
-	x := e.ext[id]
 	return x != nil && x.scroll.onScroll != nil
+}
+
+// letsPointerBy works out again what the pointer reaches: id, made already,
+// takes it or lets it through from now on. A web view under it is placed
+// again, in the frame this asks for.
+func (e *engine) letsPointerBy(id nodeID) {
+	e.moved++
+	if e.n(id).laid {
+		e.rehover()
+	}
+	if e.web != nil {
+		e.mark(id, dirtyPaint) // web views are placed as a frame paints
+	}
 }
 
 // paintsBefore reports whether a paints before b: the view before the
@@ -161,14 +179,18 @@ func (e *engine) rootIndex(root nodeID) int {
 	return len(e.layers) + 1
 }
 
-// over calls fn with every node painted after id, with what clips it:
-// what is inside id, the nodes after it and its ancestors, and the layers
-// above its own.
+// over calls fn with every node painted after id that the pointer may
+// reach, with what clips it: what is inside id, the nodes after it and its
+// ancestors, and the layers above its own. What ignores input (IgnoreInput)
+// or is on its way out is left out with what it holds, as the hit test does.
 func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	var walk func(c nodeID, clip Rect)
 	walk = func(c nodeID, clip Rect) {
 		n := e.n(c)
-		if n.flags&(flagHidden|flagRemoved) != 0 || n.kind != kindGroup && !n.painted {
+		if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || n.kind != kindGroup && !n.painted || slices.Contains(e.inertRoots, c) {
+			return
+		}
+		if x := e.ext[c]; x != nil && x.ignore {
 			return
 		}
 		fn(c, clip)
@@ -233,6 +255,8 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	}
 	window := Rect{0, 0, e.width, e.height}
 	for i := e.rootIndex(root); i < len(e.layers); i++ {
-		walk(e.layers[i].root, window)
+		if e.layers[i].flags&layerNoInput == 0 {
+			walk(e.layers[i].root, window)
+		}
 	}
 }

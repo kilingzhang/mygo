@@ -117,6 +117,47 @@ func TestWebViewPlacement(t *testing.T) {
 	}
 }
 
+// What lets the pointer through covers no page: a layer over the whole
+// window (PassThrough) that follows the pointer, as the toasts' does, and
+// what ignores input (IgnoreInput). What they hold, or they themselves once
+// they take the pointer, does.
+func TestWebViewUnderPassThrough(t *testing.T) {
+	page := newTestWebView()
+	through, ignores := NewSignal(true), NewSignal(true)
+	tt := NewTester(func() {
+		ToastViewportBase(func(v Element) {
+			v.PassThrough(through).Style(style.Position(style.Absolute), style.Insets(0), style.Align(style.Start))
+		}, func(p ToastParts) { Text(p.Title) })
+		Column().Style(fill).Children(func() {
+			WebView(page).Style(style.Grow(1))
+			Box().Key("note").IgnoreInput(ignores).Style(style.Position(style.Absolute), style.Left(0), style.Bottom(0), style.Width(100), style.Height(50)).Children(func() {
+				Button("Close").Style(fill)
+			})
+		})
+	}, 400, 300)
+	middle, note := Point{200, 150}, Point{50, 275}
+	for _, c := range []struct {
+		what          string
+		do            func()
+		middle, noted bool
+	}{
+		{"at first", func() {}, true, true},
+		{"the note takes input", func() { ignores.Set(false) }, true, false},
+		{"and ignores it again", func() { ignores.Set(true) }, true, true},
+		{"the layer takes the pointer", func() { through.Set(false) }, false, false},
+		{"and lets it through again", func() { through.Set(true) }, true, true},
+	} {
+		c.do()
+		tt.Frame()
+		if got := tt.WebViewAt(middle) == page; got != c.middle {
+			t.Errorf("%s: the page takes the pointer in its middle: %v", c.what, got)
+		}
+		if got := tt.WebViewAt(note) == page; got != c.noted {
+			t.Errorf("%s: the page takes the pointer under the note: %v", c.what, got)
+		}
+	}
+}
+
 // The window hears of a web view's place only when it changes, and the
 // placements are made again only in frames that moved boxes: a hover that
 // repaints makes none.
