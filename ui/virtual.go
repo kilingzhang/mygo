@@ -272,6 +272,24 @@ type virtual[T any, K comparable] struct {
 	glideAtWas                   time.Time
 	glideForWas                  time.Duration
 	atEndSig                     *reactive.Signal[bool]
+	// followWhile, when set, says whether the list may follow its end now
+	// (FollowWhile), and glideWhen whether what changes at the end now glides
+	// (FollowAnimation).
+	followWhile, glideWhen func() bool
+	// going says the list is to glide to its end (GlideToEnd) from where row
+	// goRow, of goKey, showed: goY below the top of the view. The layouts of
+	// the frame it starts in, goAt, all start from there.
+	going bool
+	goRow int
+	goKey K
+	goY   float64
+	goAt  time.Time
+	// stage, when set, names the row that has room to stand at the top of
+	// the view (Stage).
+	stage func() (int, float32, bool)
+	// lead is how far below the top of the view the last layout put the
+	// first row, of rows that do not fill it.
+	lead float64
 	// keep, when set, returns the rows made and kept whether they are in
 	// view or not (Keep).
 	keep func() []int
@@ -1057,6 +1075,9 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 	if v.fixed > 0 {
 		return h
 	}
+	if v.stage != nil && r.i == v.n-1 {
+		h += v.stageRoom(h)
+	}
 	v.hs.setE(r.i, h, v.gen, v.rowWidth())
 	if v.whileShown != nil && v.whileShown(r.i) {
 		old, ok := v.shownH[r.key]
@@ -1704,11 +1725,11 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.noteHeld(t)
 	}
 	v.content = v.total()
-	v.laid = true
+	v.laid, v.lead = true, lead
 	if v.follow && (v.userMoved || v.lagFrom == 0) {
 		// Scrolled away from the end, it stops following it; back to it,
 		// it follows again.
-		v.following = v.atEnd
+		v.following = v.atEnd && !v.staged() && (v.followWhile == nil || v.followWhile())
 		if v.userMoved {
 			v.lagFrom = 0
 		}
@@ -1777,8 +1798,8 @@ func (v *virtual[T, K]) layout(full bool) {
 // it are above the view, and what changes there moves the content and
 // that row alike, so it does not glide.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
-	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
-		v.ends.seen = false
+	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 || v.followWhile != nil && !v.followWhile() {
+		v.ends.seen, v.going = false, false
 		return 0
 	}
 	v.want, v.wantAlign, v.wantPart, v.wantFrames = v.n-1, style.End, false, 0
@@ -1793,8 +1814,15 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 		v.lagFrom, v.glideAt, v.glideFor = v.lagWas, v.glideAtWas, v.glideForWas
 	}
 	if e.reduceMotion {
-		v.lagFrom, v.ends.seen = 0, false
+		v.lagFrom, v.ends.seen, v.going = 0, false, false
 		return 0
+	}
+	if v.going {
+		v.going, v.goAt = false, e.now
+	}
+	goRow, going := 0, false
+	if !v.goAt.IsZero() && v.goAt.Equal(e.now) {
+		goRow, going = v.find(v.goKey, v.goRow, true)
 	}
 	// ref is the row to measure from: the first of the rows last at the
 	// end, or the last of them where that one went (a log dropping its
@@ -1820,7 +1848,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	acc := 0.0
 	v.endsFrom = v.n - 1
 	from := v.n - 1
-	for i := v.n - 1; i >= 0 && (acc < H || ok && i >= ref) && v.n-i <= virtualMaxRows; i-- {
+	for i := v.n - 1; i >= 0 && (acc < H || ok && i >= ref || going && i >= goRow && acc < 2*H) && v.n-i <= virtualMaxRows; i-- {
 		if acc < H {
 			from = i
 		}
@@ -1831,7 +1859,11 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	}
 	C := v.total()
 	hugs := math.Abs(H-C) < 0.5
-	if p.seen && p.width == v.w {
+	if going {
+		// From where the rows showed, over the last view of them at most.
+		v.lagFrom = max(min(v.goY-followPlace(justify, C, H)-v.top(goRow), H), -H)
+		v.glideAt, v.glideFor = e.now, v.glide.length()
+	} else if p.seen && p.width == v.w {
 		if !ok {
 			// The last row went: the rows show at their places.
 			v.lagFrom = 0
@@ -1851,7 +1883,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 			if follows {
 				was = p.height
 			}
-			if m := followPlace(justify, C-d, was) - followPlace(justify, C, H); math.Abs(m) > 0.5 {
+			if m := followPlace(justify, C-d, was) - followPlace(justify, C, H); math.Abs(m) > 0.5 && (v.glideWhen == nil || v.glideWhen()) {
 				v.lagFrom = max(min(v.lag(e.now)+m, H), -H)
 				v.glideAt, v.glideFor = e.now, v.glide.length()
 			}
@@ -1867,6 +1899,52 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	v.want, v.wantFrames = -1, 0
 	v.gliding = true // the next frame glides on
 	return lag
+}
+
+// stageRoom is how much higher than h the last row is, for the row of stage to
+// stand where it says with the end in view.
+func (v *virtual[T, K]) stageRoom(h float32) float32 {
+	i, into, ok := v.stage()
+	if !ok || i < 0 || i >= v.n {
+		return 0
+	}
+	room := v.h + into - h
+	for j := v.n - 2; j >= i && room > 0; j-- {
+		// Measured only: what is placed is up to the layout.
+		pass := v.pass - 1
+		if r := v.rows[v.keyOf(v.at(j))]; r != nil {
+			pass = r.pass
+		}
+		if r := v.row(j); r != nil {
+			room -= v.size(r) + v.gap
+			r.pass = pass
+		}
+	}
+	return max(room, 0)
+}
+
+// staged reports whether the row of stage stands where it says.
+func (v *virtual[T, K]) staged() bool {
+	if v.stage == nil || v.n == 0 {
+		return false
+	}
+	i, into, ok := v.stage()
+	return ok && i == v.anchor && math.Abs(v.off-float64(into)) < 1
+}
+
+// glideToEnd has the next layout start a glide to the end, from where the rows
+// show now.
+func (v *virtual[T, K]) glideToEnd() {
+	v.takeOver()
+	v.goRow, v.goY, v.going = v.anchor, v.lead-v.off, v.laid
+	if v.keyed {
+		v.goKey = v.anchorKey
+	} else {
+		v.goKey = v.keyOf(v.at(v.anchor))
+	}
+	v.following, v.ends.seen = true, false
+	v.userMoved = false
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
 
 // followMark is the end of a list following it, as a layout left it: the

@@ -1100,10 +1100,55 @@ func (l *ListElement[T, K]) FollowEnd() *ListElement[T, K] {
 // last row shrinks or goes, in a list its rows fit as Justify puts them.
 // A glide on its way goes on from where it is as more comes; the user
 // scrolling toward the end brings it nearer, and away stops it. Where the desktop asks for less motion
-// the end shows at once.
-func (l *ListElement[T, K]) FollowAnimation(a Animation) *ListElement[T, K] {
-	l.v.glide, l.v.glideFor = &a, 0
+// the end shows at once. With when, only what changes while it returns true
+// glides, as a message that comes in and not each line an answer grows by.
+func (l *ListElement[T, K]) FollowAnimation(a Animation, when ...func() bool) *ListElement[T, K] {
+	l.v.glide, l.v.glideFor, l.v.glideWhen = &a, 0, nil
+	if len(when) > 0 {
+		l.v.glideWhen = when[0]
+	}
 	return l
+}
+
+// FollowWhile has a list follow its end (FollowEnd) only while fn returns true,
+// as a chat stands still while text in it is selected. The list asks fn as it
+// lays out.
+func (l *ListElement[T, K]) FollowWhile(fn func() bool) *ListElement[T, K] {
+	l.v.followWhile = fn
+	return l
+}
+
+// Stage gives the row fn names room to stand at the top of the view, whose top
+// is then into below the row's: the last row is as much higher as the rows from
+// that one down are short of the view. A list that follows its end (FollowEnd)
+// so shows a message just sent at the top, with room below for the answer, and
+// it stays there as the answer grows out of the view: while the row stands at
+// the top, the list does not follow its end. The list asks fn as it lays out;
+// false is for no row.
+func (l *ListElement[T, K]) Stage(fn func() (i int, into float32, ok bool)) *ListElement[T, K] {
+	l.v.stage = fn
+	return l
+}
+
+// Staged reports whether the row of Stage stands at the top, as of the last
+// layout.
+func (l *ListElement[T, K]) Staged() bool { return l.Valid() && l.v.staged() }
+
+// GlideToEnd is ScrollToEnd, gliding there as FollowAnimation says, from where
+// the rows show now. Of a long way only the last view is shown.
+func (l *ListElement[T, K]) GlideToEnd() {
+	if l.Valid() && l.v.n > 0 {
+		l.v.glideToEnd()
+	}
+}
+
+// RowAt returns the index of the row y below the top of the list, the nearest of
+// those in view, or -1 without any, as of the last layout.
+func (l *ListElement[T, K]) RowAt(y float32) int {
+	if !l.Valid() {
+		return -1
+	}
+	return l.rowAt(l.c.e.absRect(l.id).Y + y)
 }
 
 // HoldPlace keeps a list following its end (FollowEnd) where it is in its

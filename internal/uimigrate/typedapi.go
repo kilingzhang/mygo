@@ -53,6 +53,7 @@ var typedMethods = map[string]map[string]bool{
 	"Search":           set("Autocomplete", "Combobox", "SearchField", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Second":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"SetTextSelection": set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
+	"TextAnchorCaret":  set("TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase"),
 	"TextRanges":       set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"TextSelection":    set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Tooltip":          set("TokenField"),
