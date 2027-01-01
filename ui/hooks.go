@@ -181,6 +181,20 @@ func (e *engine) readFocus(id nodeID) {
 	x.more.focus.Get()
 }
 
+// wakeAllFocusReaders wakes everything that read where the focus is.
+func (e *engine) wakeAllFocusReaders() {
+	if e.wakeFocus == nil {
+		return
+	}
+	e.handle(func() {
+		for f, x := range e.ext {
+			if x != nil && x.more.focus != nil && e.n(nodeID(f)).flags&flagRemoved == 0 {
+				x.more.focus.Notify()
+			}
+		}
+	})
+}
+
 // wakeFocusReaders wakes what read the focus of old and id, between
 // which it moved, and of the elements around them it came into or left;
 // with old == id, of id alone, whose ring showed or hid (focusVisible):
@@ -330,7 +344,13 @@ func (el Element) FocusWithin() bool {
 	}
 	e := el.c.e
 	e.readFocus(id)
-	for f := e.focused; f != 0; f = e.n(f).parent {
+	f := e.focused
+	if f == 0 && e.focusLost {
+		// What had it went, and the next frame gives it back to the text
+		// around that (focusGone): it does not leave in between.
+		f = e.focusOutside(0)
+	}
+	for ; f != 0; f = e.n(f).parent {
 		if f == id {
 			return true
 		}

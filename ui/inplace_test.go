@@ -384,6 +384,36 @@ func TestInPlaceKeepsFocusByKey(t *testing.T) {
 	}
 }
 
+// A part made anew in place as something else, whose field says with the same
+// state that it has the focus, takes the focus over.
+func TestInPlaceHandsABoundFocusToAnotherField(t *testing.T) {
+	focused, page := false, NewSignal(0)
+	tt := NewTester(func() {
+		InPlaceOn(page.Get, func(at int) {
+			bound := NewSignalFunc(focused, func(was, now bool) bool { focused = now; return was == now })
+			field := func() { TextInputBase(NewSignal("")).Label("box").FocusBind(bound, true).Style(style.Width(80), style.Height(20)) }
+			if at == 0 {
+				field()
+				return
+			}
+			Column().Children(func() {
+				Text("begun")
+				Row().Children(field)
+			})
+		})
+	}, 300, 300)
+	tt.ClickAt(Point{10, 10})
+	if !focused {
+		t.Fatal("the press did not focus the field")
+	}
+	page.Set(1)
+	tt.Frame()
+	tt.Frame()
+	if !focused || tt.e.focused == 0 {
+		t.Errorf("focused %v, the focus is on %v", focused, tt.e.focused)
+	}
+}
+
 // A text input whose focus is bound keeps it, with its caret and how far it
 // is scrolled, and its signal never says it went.
 func TestInPlaceKeepsABoundFocus(t *testing.T) {

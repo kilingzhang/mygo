@@ -44,18 +44,21 @@ type ScrollState struct {
 }
 
 // rowPlace is where a virtual list shows its rows: row i at the top of
-// its view, off DIPs into it.
+// its view, off DIPs into it, or its end, which it follows (end). One that
+// follows its end starts there: elsewhere it is away from where it starts, even
+// at its top.
 type rowPlace struct {
-	i   int
-	off float64
-	ok  bool
+	i       int
+	off     float64
+	end, ok bool
+	away    bool
 }
 
 // rowPlacer is a virtual list, which tells and takes where it shows its
 // rows by row (rowPlace).
 type rowPlacer interface {
-	rowPlace() (i int, off float64)
-	setRowPlace(i int, off float64)
+	rowPlace() rowPlace
+	setRowPlace(p rowPlace)
 }
 
 // scrollPlace is where a container scrolls, as ScrollState reads it.
@@ -155,7 +158,7 @@ func (el Element) TrackScroll(s *ScrollState) Element {
 	e := el.c.e
 	s.signals().el = el
 	if !s.want {
-		if p := s.place.Peek(); p.x != 0 || p.y != 0 {
+		if p := s.place.Peek(); p.x != 0 || p.y != 0 || s.row.away {
 			s.want, s.wantAt, s.wantA = true, [2]float32{p.x, p.y}, nil
 			s.wantRow = s.row.ok
 		}
@@ -354,7 +357,7 @@ func (s *ScrollState) apply(e *engine, id nodeID) {
 	if rp, ok := e.x(id).scroll.virt.(rowPlacer); ok && s.wantRow && virtualList(e.x(id)) != nil {
 		// A list shown again: the row it showed at the top, where it was.
 		s.want, s.wantA, s.wantRow = false, nil, false
-		rp.setRowPlace(s.row.i, s.row.off)
+		rp.setRowPlace(s.row)
 		if x, _, maxX, _, rtl := e.scrollLimits(id); maxX > 0 {
 			to := max(0, min(s.wantAt[0], maxX))
 			if rtl {
@@ -389,8 +392,7 @@ func (s *ScrollState) write(e *engine, id nodeID) {
 		x = maxX - x
 	}
 	if rp, ok := e.ext[id].scroll.virt.(rowPlacer); ok {
-		s.row.i, s.row.off = rp.rowPlace()
-		s.row.ok = true
+		s.row = rp.rowPlace()
 	} else {
 		s.row = rowPlace{}
 	}

@@ -38,7 +38,7 @@ type inputState struct {
 	// unbound sets the signals of what went meanwhile, if none takes it.
 	handing int
 	unbound []func()
-	leaving    int
+	leaving int
 	// leaveWatched and observeText say the window's watchers of
 	// OnFocusLeave and ObserveInput are there: made once, they stay.
 	// observeText also sees edits from native text clients.

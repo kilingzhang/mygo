@@ -488,16 +488,15 @@ func (e *engine) scrolled(id nodeID) *scrolledTo {
 	if rtl {
 		left = maxX - left
 	}
-	if left == 0 && top == 0 {
+	at := &scrolledTo{x: left, y: top}
+	if rp, ok := x.scroll.virt.(rowPlacer); ok {
+		at.row = rp.rowPlace()
+	}
+	if left == 0 && top == 0 && !at.row.away {
 		return nil
 	}
-	at := &scrolledTo{x: left, y: top}
 	if x.scroll.followEnd && top >= maxY-1 {
 		at.y = math.MaxFloat32
-	}
-	if rp, ok := x.scroll.virt.(rowPlacer); ok {
-		at.row.i, at.row.off = rp.rowPlace()
-		at.row.ok = true
 	}
 	return at
 }

@@ -43,7 +43,7 @@ func TestListShiftKeepsRowOffset(t *testing.T) {
 		list = List(items, self, func(i int, r ListRow) { Textf("Event %d", i).Style(style.Height(float32(20 + i%3*7))) }).Style(style.Grow(1))
 	}, 800, 600)
 	tt.Frame()
-	list.v.setRowPlace(200, 7)
+	list.v.setRowPlace(rowPlace{i: 200, off: 7})
 	tt.Frame()
 	for _, start := range []int{99, 34, 100, 0, 100} {
 		items.Set(data[start:])

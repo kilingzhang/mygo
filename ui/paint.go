@@ -1681,10 +1681,24 @@ func (p *Painter) fill(r Rect, radius float32, bg style.Color, bw float32, bc st
 	p.fillRadii(r, p.radii(radius), bg, bw, bc)
 }
 
+// snapFill is snap for what is filled: a line half a pixel thick or more, as
+// one of half a DIP between two parts is where a DIP is a pixel, shows
+// wherever it falls, a pixel thick.
+func (p *Painter) snapFill(r Rect) scene.Rect {
+	at := p.snap(r)
+	if at.W == 0 && r.W*p.scale >= 0.5 {
+		at.W = 1
+	}
+	if at.H == 0 && r.H*p.scale >= 0.5 {
+		at.H = 1
+	}
+	return at
+}
+
 // fillRadii is fill with the corners' radii, in pixels.
 func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32, bc style.Color) {
 	op := p.newOp()
-	op.Kind, op.Rect, op.Radii, op.Continuous, op.Color = scene.OpFill, p.snap(r), radii, continuousCorners, sceneColor(bg)
+	op.Kind, op.Rect, op.Radii, op.Continuous, op.Color = scene.OpFill, p.snapFill(r), radii, continuousCorners, sceneColor(bg)
 	if bw > 0 && bc.A > 0 {
 		b := p.borderWidth(bw)
 		op.Border, op.BorderColor = [4]float32{b, b, b, b}, sceneColor(bc)

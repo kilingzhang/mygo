@@ -414,13 +414,15 @@ func (e *engine) handed() {
 	}
 	gone := st.unbound
 	st.unbound = nil
+	// What was made asks for the focus before what went gives it up: both may
+	// say so in the same state, which would forget the wish.
+	for _, b := range st.focusBinds {
+		b.(focusBinder).retry()
+	}
 	if e.focused == 0 {
 		for _, fn := range gone {
 			fn()
 		}
-	}
-	for _, b := range st.focusBinds {
-		b.(focusBinder).retry()
 	}
 	for _, b := range st.focusBinds {
 		b.(focusBinder).moved(e.focused)

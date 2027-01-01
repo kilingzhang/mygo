@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -63,5 +64,35 @@ func TestSelectableContainerTakesFocusBack(t *testing.T) {
 	tt.Key(Cmd, KeyC)
 	if got := tt.Clipboard(); got != "Staying" {
 		t.Errorf("Cmd+A, Cmd+C copied %q", got)
+	}
+}
+
+// What holds a Selectable container does not see the focus leave as the text
+// that had it goes and the container takes it back: nobody moved it.
+func TestSelectableContainerKeepsFocusWithin(t *testing.T) {
+	shown := NewSignal(true)
+	var outer Element
+	var heard []bool
+	tt := NewTester(func() {
+		outer = Column().Children(func() {
+			Column().Selectable().Children(func() {
+				Show(shown.Get, func() { Text("goes away") })
+				Text("stays")
+			})
+		})
+		Watch(outer.FocusWithin, func(in, _ bool) { heard = append(heard, in) })
+	}, 400, 200)
+	if err := tt.Click("goes away"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	shown.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if !outer.FocusWithin() {
+		t.Fatal("the container did not take the focus back")
+	}
+	if !slices.Equal(heard, []bool{false, true}) {
+		t.Fatalf("heard %v, want the focus coming once", heard)
 	}
 }

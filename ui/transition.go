@@ -188,7 +188,7 @@ func (motionCode) goOn(e *engine, id nodeID, look *cstyle, tr *Transition) {
 	e.animate(id, look, e.style(id), tr)
 }
 func (motionCode) wouldExit(e *engine, id nodeID) bool { return e.wouldExit(id) }
-func (motionCode) placed(e *engine, l *layer)  { e.flipEnter(l) }
+func (motionCode) placed(e *engine, l *layer)          { e.flipEnter(l) }
 
 func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {
 	return e.movingMatrix(id, r)

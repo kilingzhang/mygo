@@ -78,7 +78,7 @@ type layer struct {
 	target      nodeID
 	madeFrom    nodeID
 	madeFromGen uint32
-	open    bool
+	open        bool
 	// ghost says the layer is what a closed one left while its elements
 	// go to their Exit (transition.go): it takes no input, and goes once
 	// they left.

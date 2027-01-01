@@ -583,16 +583,24 @@ func (v *virtual[T, K]) jumpTo(y float64) {
 }
 
 // rowPlace returns the row at the top of the view and how far into it
-// the view starts, which a ScrollState keeps.
-func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
+// the view starts, which a ScrollState keeps, and whether the view is at
+// the end that it follows.
+func (v *virtual[T, K]) rowPlace() rowPlace {
+	end := v.follow && (v.following || v.paused)
+	return rowPlace{i: v.anchor, off: v.off, end: end, ok: true, away: v.follow && v.laid && !end}
+}
 
-// setRowPlace shows row i at the top of the view, off DIPs into it.
-func (v *virtual[T, K]) setRowPlace(i int, off float64) {
-	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
-	v.upLeft = 0
+// setRowPlace shows the view at p. It follows the end from there on only if
+// it did.
+func (v *virtual[T, K]) setRowPlace(p rowPlace) {
 	v.dropRetained()
 	v.e.stopWheel(v.id) // the app takes over from the wheel
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+	v.upLeft, v.lagFrom = 0, 0
+	v.following = v.follow && p.end
+	if !v.following {
+		v.anchor, v.off, v.keyed = max(p.i, 0), max(p.off, 0), false
+	}
 }
 
 // scrollBy moves the view by dy, as far as the content goes as known.

@@ -822,18 +822,10 @@ func (e *engine) retire(id nodeID) {
 		// What follows the focus hears it went nowhere in the next frame
 		// (focusGone), not as what holds it is being taken apart.
 		e.focused, e.focusLost = 0, true
-		if e.wakeFocus != nil {
-			// What read where the focus is hears it went: here, where what
-			// held it may be cut off already from what is around it, all
-			// of them, which is rare.
-			e.handle(func() {
-				for f, x := range e.ext {
-					if x != nil && x.more.focus != nil && e.n(nodeID(f)).flags&flagRemoved == 0 {
-						x.more.focus.Notify()
-					}
-				}
-			})
-		}
+		// What read where the focus is hears it went: here, where what
+		// held it may be cut off already from what is around it, all of
+		// them, which is rare.
+		e.wakeAllFocusReaders()
 		e.mark(e.root, dirtyAccess)
 		e.wake()
 	}

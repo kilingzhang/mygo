@@ -26,7 +26,9 @@ func TestTextView(t *testing.T) {
 			return InlineObject{Width: 10, Height: 10, Draw: func(p *ui.Painter, r ui.Rect) { p.Fill(r, style.RGB(0, 0, 0), 0) }}, true
 		},
 	}
-	tt := ui.NewTester(func() { Stream(text, false, &Options{Extensions: parser.Default | parser.ExtDollarMath, Text: o.Text, InlineMath: o.InlineMath, LinkIcon: o.LinkIcon, Reveal: &Reveal{Unit: AtOnce, Fade: -1}}) }, 500, 700)
+	tt := ui.NewTester(func() {
+		Stream(text, false, &Options{Extensions: parser.Default | parser.ExtDollarMath, Text: o.Text, InlineMath: o.InlineMath, LinkIcon: o.LinkIcon, Reveal: &Reveal{Unit: AtOnce, Fade: -1}})
+	}, 500, 700)
 	tt.Frame()
 	letters := func(v *TextView) (shown string, from []int) {
 		v.DrawText(func(_ *ui.Painter, t *ui.TextPainting) {

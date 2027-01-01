@@ -15,7 +15,7 @@ func TestStageStandsWhileARowOpens(t *testing.T) {
 	tt := NewTester(func() {
 		List([]int{0, 1, 2, 3, 4, 5, 6}, func(i int) int { return i }, func(i int, _ ListRow) {
 			if i != 5 {
-				Box().Label("row "+string(rune('0'+i))).Role(RoleRegion).Style(style.Height(60))
+				Box().Label("row " + string(rune('0'+i))).Role(RoleRegion).Style(style.Height(60))
 				return
 			}
 			Column().Children(func() {

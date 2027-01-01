@@ -1353,6 +1353,7 @@ func (e *engine) focusGone() {
 		}
 	}
 	e.moveWithin(0)
+	e.wakeAllFocusReaders() // the text that was to have it back may have gone too
 	if e.tips != nil {
 		e.tips.update()
 	}
