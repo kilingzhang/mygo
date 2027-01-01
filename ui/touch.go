@@ -838,6 +838,9 @@ var pressableOffsets = func() [16][2]float32 {
 	return out
 }()
 
+// easyTarget is how wide and high a control is that a finger hits without help.
+const easyTarget = 44
+
 // nearestPressable returns how far from x, y the nearest thing that takes
 // presses is, within touchReach: nothing when something under it does.
 func (f *fingers) nearestPressable(x, y float32) (dx, dy float32) {
@@ -856,8 +859,9 @@ func (f *fingers) nearestPressable(x, y float32) (dx, dy float32) {
 	for _, o := range pressableOffsets {
 		// From what takes the press, a finger goes only to a smaller
 		// control inside it, as a card's check box, never to what is
-		// around it.
-		if id := taker(x+o[0], y+o[1]); id != 0 && id != owner && (owner == 0 || e.within(id, owner)) {
+		// around it, nor to one that is easy to hit, as a row of a sheet
+		// whose ground takes presses.
+		if id := taker(x+o[0], y+o[1]); id != 0 && id != owner && (owner == 0 || e.within(id, owner) && min(e.n(id).w, e.n(id).h) < easyTarget) {
 			return o[0], o[1]
 		}
 	}
@@ -1219,17 +1223,15 @@ func (f *fingers) drags(id nodeID, x, y float32, axis panAxes) bool {
 // sheet, and content that scrolls sideways at its end (toward < 0). When what the finger pressed already moved away from x, y within
 // the slop (as a divider or column edge), start from it instead; keep
 // pressHit while it stays inside e.pressed so an intermediate scroll
-// container is not skipped.
+// container is not skipped. What is disabled takes no drag and leaves it to
+// what is around it, as it does scrolls.
 func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
 	start := e.pressHit(Point{x, y})
 	if e.pressed != 0 && !e.within(start, e.pressed) {
 		start = e.pressed
 	}
-	for id := start; id != 0; id = e.n(id).parent {
-		if e.disabledIn(id, 0) {
-			return 0
-		}
+	for id := e.aroundDisabled(start); id != 0; id = e.n(id).parent {
 		if xe := e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.drags&axis != 0 && xe.more.onPointer != nil && f.dragsFrom(id, x, y) {
 			return id
 		}
@@ -1741,6 +1743,16 @@ func (f *fingers) startBounce(id nodeID, vx, vy float32) {
 }
 
 func (f *fingers) holds(id nodeID) bool { return f.t.down && f.t.panning && f.t.target == id }
+
+func (f *fingers) moves(id nodeID) bool {
+	return f.holds(id) || f.fl.on && f.fl.target == id || slices.Contains(f.bouncing, id)
+}
+
+func (f *fingers) lands(id nodeID) {
+	if f.fl.target == id {
+		f.fl.on = false
+	}
+}
 
 // settle springs id back to where it rests, as its pull to refresh ends or
 // starts.

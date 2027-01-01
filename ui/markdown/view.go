@@ -58,7 +58,8 @@ type Options struct {
 	// LinkMenu, when set, makes the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
 	// to a file: m.EditItems adds the text's Copy and Select All to it.
-	// A link it leaves empty keeps the view's menu, as do links to
+	// A link it leaves empty keeps the view's menu, unless it says
+	// m.Nothing, as do links to
 	// #a-heading and a link whose destination is still coming.
 	LinkMenu func(m *ui.Menu, url string)
 	// Menu adds items after the view's Copy as Markdown. It receives the
@@ -107,7 +108,8 @@ type Options struct {
 	// shows #ff8800 with its color. It reads the paragraph as it shows, with
 	// U+FFFC for each character of its links, code and objects, as the
 	// paragraph shows and as it changes, and for all of them once FindRev
-	// changes. Text still being written is read as far as it is.
+	// changes. Text still being written is read as far as it is. With it,
+	// names keep their underscores (parser.ExtPathNames).
 	Find func(text string) []Found
 	// FindCode, when set, is Find for code within text, whose text it is given,
 	// but for the code CodeLink makes a link of: `#ff8800` with its color, the
@@ -441,6 +443,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	ext := o.Extensions
 	if ext == 0 {
 		ext = parser.Default
+	}
+	if o.Find != nil {
+		ext |= parser.ExtPathNames
 	}
 	st.doc, st.ext = parser.New(ext), ext
 	st.root = newRow(blockKey{kind: parser.Root})

@@ -857,3 +857,29 @@ func BenchmarkNearestPressable(b *testing.B) {
 		_, _ = f.nearestPressable(150, 150)
 	}
 }
+
+// Content thrown by a finger stops where the app scrolls it to.
+func TestTouchScrollToStopsAFling(t *testing.T) {
+	var scroll ScrollState
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(&scroll).Style(style.Width(200), style.Height(200)).Children(func() {
+			Box().Style(style.Height(5000))
+		})
+	}, 200, 200)
+	tt.FingerDown(Point{X: 100, Y: 180})
+	for y := float32(180); y > 20; y -= 20 {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(Point{X: 100, Y: y})
+	}
+	tt.FingerUp(Point{X: 100, Y: 20})
+	tt.Advance(100 * time.Millisecond)
+	was := scroll.Y()
+	if was < 200 {
+		t.Fatalf("not thrown: %v", was)
+	}
+	scroll.ScrollTo(0, 0)
+	tt.Advance(time.Second)
+	if scroll.Y() != 0 {
+		t.Errorf("went on to %v", scroll.Y())
+	}
+}

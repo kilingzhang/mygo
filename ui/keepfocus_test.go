@@ -106,3 +106,28 @@ func TestOtherButtonsKeepFocus(t *testing.T) {
 		t.Fatal("a click on a button did not move the focus to it")
 	}
 }
+
+func TestKeepFocusLeavesItsTextInputsAlone(t *testing.T) {
+	tt := NewTester(func() {
+		Column().KeepFocus().Label("Card").Style(style.Width(200), style.Padding(20)).Children(func() {
+			TextInput(NewSignal("")).Label("Message").Style(style.Width(160), style.Height(30))
+			TextInput(NewSignal("")).KeepFocus().Label("Filter").Style(style.Width(160), style.Height(30))
+		})
+	}, 200, 100)
+	defer tt.Close()
+	press := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if press("Message"); !tt.Focused("Message") {
+		t.Fatal("a press on a text input in a card that keeps the focus does not focus it")
+	}
+	if tt.ClickAt(Point{X: 190, Y: 95}); !tt.Focused("Message") {
+		t.Fatal("a press on the card beside it takes the focus away")
+	}
+	if press("Filter"); !tt.Focused("Message") {
+		t.Fatal("a text input that keeps the focus itself took it")
+	}
+}

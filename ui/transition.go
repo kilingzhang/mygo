@@ -57,6 +57,12 @@ type Transition struct {
 	// as it is: what another width makes of it, as of text that wraps anew
 	// while a panel beside it is dragged, it takes at once.
 	AtWidth bool
+	// InView, with Height, animates the height through the part of the element
+	// that the view around it can show, and takes the rest at once, out of
+	// sight: a fold over thousands of rows opens and closes as one over ten
+	// does, where moving through all of its height would show it at once as it
+	// opens, and leave the view still until the last moment as it closes.
+	InView bool
 	// ClipInset animates s.ClipInset, as a wipe revealing the
 	// element: between insets both in DIPs or both in percent, or to or
 	// from none.
@@ -1893,16 +1899,31 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		return w, h
 	}
 	now := e.clock()
-	to := []float64{float64(w), float64(h)}
 	// The sides it animates (Width, Height): the others follow the layout.
 	wide, tall := tr.Size || tr.Width, tr.Size || tr.Height
+	from, goal := n.h, h
+	if tr.InView && tall {
+		if (!wide || n.w == w) && n.h == h && (t == nil || !t.moving && !t.pending) {
+			return w, h
+		}
+		reach := e.inView(id)
+		if from, goal = min(from, reach), min(goal, reach); t == nil || !t.moving && !t.pending {
+			if from == goal && (!wide || n.w == w) {
+				return w, h // All of it out of sight.
+			}
+			if t != nil {
+				t.jump([]float64{float64(n.w), float64(from)}, now)
+			}
+		}
+	}
+	to := []float64{float64(w), float64(goal)}
 	if t == nil {
-		if (!wide || n.w == w) && (!tall || n.h == h) {
+		if (!wide || n.w == w) && (!tall || from == goal) {
 			return w, h
 		}
 		m = e.motionOf(id)
 		t = &track{}
-		t.jump([]float64{float64(n.w), float64(n.h)}, now)
+		t.jump([]float64{float64(n.w), float64(from)}, now)
 		m.tracks[propSize] = t
 		t.pin(!wide, !tall, w, h)
 		t.to(to, tr.Animation, now)
@@ -1920,6 +1941,13 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		return w, h
 	}
 	return m.w, m.h
+}
+
+// inView returns how tall id can be for what is around it to show its end, where
+// it stands: what of it is above the view, and the height of that.
+func (e *engine) inView(id nodeID) float32 {
+	view := e.clipOf(id)
+	return view.H + max(0, view.Y-e.absRect(id).Y)
 }
 
 // pin has a size track's width, or height, be w, or h, at rest: what the
@@ -1978,8 +2006,24 @@ func (c *Context) DisableAnimations() {
 	e.wake()
 }
 
+// SetAnimations turns the window's animations off and on, as an app's own
+// setting for them: while off, all changes show at once, as those after a
+// DisableAnimations until the next frame do.
+func (c *Context) SetAnimations(on bool) {
+	e := c.e
+	if e.still == !on {
+		return
+	}
+	e.still = !on
+	if e.still {
+		c.DisableAnimations()
+		return
+	}
+	e.instant = false
+}
+
 // Instant reports whether the changes until the next frame show at once
-// (DisableAnimations), for what moves a value of its own.
+// (DisableAnimations, SetAnimations), for what moves a value of its own.
 func (c *Context) Instant() bool { return c.e.instant }
 
 // ChildExit sends the children leaving the element to the attributes

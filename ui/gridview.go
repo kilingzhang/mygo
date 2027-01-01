@@ -522,6 +522,7 @@ func (g *GridElement[T, K]) ItemLabel(fn func(T) string) *GridElement[T, K] {
 // ScrollTo does a row, gliding there given an Animation.
 func (g *GridElement[T, K]) ScrollTo(i int, align style.Alignment, a ...Animation) {
 	if g.Valid() {
+		g.v.e.scrolledToRow(g.id)
 		g.v.glideTo(i/max(g.cols, 1), align, a)
 	}
 }

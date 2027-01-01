@@ -953,7 +953,8 @@ type childAligner interface {
 // what is beside a panel sliding open moves with it. One that grows takes
 // the room the layout gives it.
 func (e *engine) sizing(c nodeID, cs *cstyle, row bool) (float32, bool) {
-	if e.n(c).flags&flagMoving == 0 || cs.growIn(row) != 0 {
+	if e.n(c).flags&flagMoving == 0 || cs.growIn(row) != 0 || e.resized || e.reduceMotion || e.instant {
+		// In the last three it is at its size at once (sized).
 		return 0, false
 	}
 	m := e.ext[c].more.motion

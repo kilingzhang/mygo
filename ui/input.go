@@ -558,6 +558,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		} else {
 			took, sideways = e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 		}
+		if e.tracks != nil && (ev.Momentum || ev.Phase != platform.ScrollNoPhase) {
+			e.tracks.gesture(ev.Phase, ev.Momentum)
+		}
 		if ev.Swipe {
 			// A touchpad's swipe between pages goes on where nothing took
 			// it sideways, as over a list it scrolled down.
@@ -1099,7 +1102,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		e.chain(deep, func(a nodeID) bool {
 			x := e.ext[a]
 			keep = x != nil && x.keepFocusIn
-			return keep
+			// A text input in a bar that keeps the focus is pressed to type
+			// in it.
+			return keep || a == target && e.n(a).flags&flagTextInput != 0
 		})
 	}
 	// The primary button's alone: the others, as one opening no context
@@ -2027,9 +2032,12 @@ func (e *engine) canScroll(hit nodeID, dx, dy float32) bool {
 	return false
 }
 
-// tipsScrolled tells the tooltips that the wheel or a touchpad scrolls
-// container id.
+// tipsScrolled tells the tooltips and the ScrollStates that the wheel or a
+// touchpad scrolls container id.
 func (e *engine) tipsScrolled(id nodeID) {
+	if e.tracks != nil {
+		e.tracks.scrolled(id)
+	}
 	if e.tips != nil {
 		e.tips.scrolled(id)
 	}

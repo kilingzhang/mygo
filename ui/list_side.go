@@ -329,6 +329,17 @@ func (l *ListElement[T, K]) KeepFocus() *ListElement[T, K] {
 	return l.KeepAccent()
 }
 
+// Passive leaves the keyboard focus and presses to what holds the list, as rows
+// in a page that scrolls as a whole, or a small picture of a list inside a
+// button: pressing a row, or between the rows, presses what is around the list
+// unless something in the row takes it. The list takes no keys of its own, so it
+// is for one that chooses nothing. It still scrolls.
+func (l *ListElement[T, K]) Passive() *ListElement[T, K] {
+	l.Element.TabStop(false).FocusRing(false)
+	l.c.e.n(l.id).flags &^= flagFocusable
+	return l
+}
+
 // SelectionColor fills the rows chosen with c in place of the accent, as
 // a quiet gray in a file tree beside an editor, where the accent would be
 // loud: with or without the focus, and in a window not drawn as active,

@@ -170,3 +170,41 @@ func TestTrackScrollTarget(t *testing.T) {
 		t.Fatalf("the wheel took over: target %v, scrolling %v", ok, s.Scrolling())
 	}
 }
+
+// A list that starts where its state was, and that the app sends to a row
+// before its first frame, shows the row.
+func TestScrollStateYieldsToARow(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kept func(*ScrollState)
+	}{
+		{"kept", func(s *ScrollState) { s.place.Set(scrollPlace{0, 1200, 0, 3800}) }},
+		{"asked before", func(s *ScrollState) { s.ScrollTo(0, 4000) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var s ScrollState
+			s.signals()
+			c.kept(&s)
+			tt := NewTester(func() {
+				l := List(func() []int {
+					items := make([]int, 100)
+					for i := range items {
+						items[i] = i
+					}
+					return items
+				}, func(i int) int { return i }, func(i int, _ ListRow) {
+					Box().Style(style.Height(40))
+				}).FollowEnd()
+				l.Style(style.Height(200), style.Width(200))
+				l.TrackScroll(&s)
+				l.ScrollTo(20, style.Start)
+			}, 200, 200)
+			defer tt.Close()
+			tt.Frame()
+			tt.Frame()
+			if s.Y() != 800 {
+				t.Errorf("the list shows %v, want the row at 800", s.Y())
+			}
+		})
+	}
+}

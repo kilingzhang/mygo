@@ -354,3 +354,22 @@ func TestDraggableUsesPointerEventTime(t *testing.T) {
 		}
 	})
 }
+
+// A finger that lands on something disabled drags what is around it.
+func TestDraggableFromADisabledControl(t *testing.T) {
+	offset := NewSignal(Point{})
+	tt := NewTester(func() {
+		Box().Style(style.Width(200), style.Height(200)).Draggable(offset, DraggableOptions{Axis: style.Horizontal}).Children(func() {
+			ButtonBase().Label("Off").Disabled(true).Style(style.Width(200), style.Height(200)).OnClick(func() { t.Error("clicked") })
+		})
+	}, 200, 200)
+	tt.FingerDown(Point{X: 20, Y: 100})
+	for x := float32(20); x <= 120; x += 10 {
+		tt.FingerMove(Point{X: x, Y: 100})
+		tt.Frame()
+	}
+	if offset.Peek().X < 50 {
+		t.Errorf("dragged to %v", offset.Peek())
+	}
+	tt.FingerUp(Point{X: 120, Y: 100})
+}

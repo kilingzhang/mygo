@@ -425,6 +425,12 @@ func (d *dynamic) run(fn func()) {
 		}()
 	}
 	done = true
+	if over != nil {
+		e.more().handing++
+		if !refocus {
+			defer e.handed()
+		}
+	}
 	untracked(func() {
 		old := d.shown
 		d.shown = o
@@ -479,10 +485,13 @@ func (d *dynamic) run(fn func()) {
 	if inspectorBuilt && d.rk != nil {
 		d.rk.log.ran(d, mount)
 	}
-	if refocus && (e.focused == 0 || e.n(e.focused).flags&flagExiting != 0) {
+	if refocus {
 		// Once the frame laid out what fn made, as a list mounts its rows
 		// then, the element in the focus's place takes the keyboard.
 		e.beforeLayout = append(e.beforeLayout, func() {
+			if over != nil {
+				defer e.handed()
+			}
 			if e.focused != 0 && e.n(e.focused).flags&flagExiting == 0 {
 				return
 			}

@@ -76,18 +76,32 @@ type scrolledTo struct {
 // held reports whether something in the part follows the pointer, which it
 // would lose as it is made anew.
 func (d *dynamic) held() bool {
-	e := d.c.e
-	if b := e.barDrag.id; b != 0 && e.within(b, d.id) {
+	if d.heldIn(d.id) {
 		return true
 	}
-	if e.touch != nil && e.byFinger && e.holdsIn(d.id) {
+	for _, l := range d.c.e.layersOf(d.id) {
+		if d.heldIn(l.root) {
+			return true
+		}
+	}
+	return false
+}
+
+// heldIn is held for what is in id: the part's own group, or a layer opened
+// from it.
+func (d *dynamic) heldIn(id nodeID) bool {
+	e := d.c.e
+	if b := e.barDrag.id; b != 0 && e.within(b, id) {
+		return true
+	}
+	if e.touch != nil && e.byFinger && e.holdsIn(id) {
 		return true
 	}
 	p := e.pressed
-	if p == 0 || !e.within(p, d.id) {
+	if p == 0 || !e.within(p, id) {
 		return false
 	}
-	for ; p != d.id && p != 0; p = e.n(p).parent {
+	for ; p != id && p != 0; p = e.n(p).parent {
 		x := e.ext[p]
 		if x == nil {
 			continue
@@ -136,12 +150,18 @@ func (d *dynamic) wait(fn func()) {
 func (d *dynamic) takeOver() *takeover {
 	e := d.c.e
 	t := &takeover{c: d.c, e: e, id: d.id, outer: e.takes}
+	t.layers = e.layersOf(d.id)
+	return t
+}
+
+// layersOf are the open layers that are opened from something in id.
+func (e *engine) layersOf(id nodeID) (ls []*layer) {
 	for _, l := range e.layers {
-		if !l.ghost && l.open && (l.from != 0 && e.within(l.from, d.id) || l.anchor != 0 && e.within(l.anchor, d.id)) {
-			t.layers = append(t.layers, l)
+		if !l.ghost && l.open && (l.from != 0 && e.within(l.from, id) || l.anchor != 0 && e.within(l.anchor, id)) {
+			ls = append(ls, l)
 		}
 	}
-	return t
+	return ls
 }
 
 // opening is asked as l opens in the part being made: whether it takes over
@@ -171,7 +191,7 @@ func (t *takeover) rows() {
 	e := t.e
 	for _, l := range t.layers[t.next:] {
 		at := l.anchor
-		if l.byFrom {
+		if l.byFrom || at == 0 {
 			at = l.from
 		}
 		for ; at != 0 && at != t.id; at = e.n(at).parent {

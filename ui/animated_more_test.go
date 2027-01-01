@@ -158,6 +158,33 @@ func TestAnimatedDisableAnimations(t *testing.T) {
 	}
 }
 
+// An app's own setting turns the animations of a window off until it turns
+// them on again.
+func TestContextSetAnimations(t *testing.T) {
+	var c *Context
+	var move *Animated
+	tt := NewTester(func() {
+		c = Current()
+		move = NewAnimated(0, Smooth)
+	}, 100, 100)
+	tt.Frame()
+	tt.e.handle(func() { c.SetAnimations(false) })
+	for _, to := range []float32{100, 50} {
+		tt.Frame()
+		tt.Frame()
+		move.Set(to)
+		closeFloat(t, move.Peek(), to)
+		tt.Frame()
+		resting(t, tt)
+	}
+	tt.e.handle(func() { c.SetAnimations(true) })
+	move.Set(0)
+	tt.Frame()
+	if move.Peek() == 0 || !tt.Animating() {
+		t.Fatalf("with animations again, it is at %v", move.Peek())
+	}
+}
+
 // CubicBezier eases as CSS's cubic-bezier() does, and refuses control
 // points whose x is outside 0 and 1.
 func TestCubicBezier(t *testing.T) {

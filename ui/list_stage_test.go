@@ -114,6 +114,9 @@ func TestListGlideToEnd(t *testing.T) {
 	if !l.AtEnd() {
 		t.Fatal("not at the end after the long way")
 	}
+	if y := l.RowTop(3); y != 60 {
+		t.Errorf("row 3 is %v below the first", y)
+	}
 	if at := l.RowAt(30); at != 35 {
 		t.Errorf("row %d is 30 below the top, want 35", at)
 	}

@@ -56,6 +56,8 @@ type Menu struct {
 	itemStyled bool
 	sepStyle   style.Attr
 	sepStyled  bool
+	// nothing says no menu opens, nor one around it (Nothing).
+	nothing bool
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
 	e     *engine
@@ -89,6 +91,13 @@ func (m *Menu) add(label string, kind platform.MenuItemType) *MenuItem {
 
 // Item adds an item showing label.
 func (m *Menu) Item(label string) *MenuItem { return m.add(label, platform.MenuItemNormal) }
+
+// Nothing has the click that asked for the menu open none: build did what
+// it is for itself, as a Control-click on a link, which a Mac sends as a
+// secondary click, opens the link in the browser. Where a menu only left
+// empty leaves the click to the menu around it, a link's to its text's,
+// this one takes it.
+func (m *Menu) Nothing() { m.items, m.nothing = nil, true }
 
 // Separator adds a line between groups of items.
 func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
@@ -592,7 +601,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 				m := &Menu{e: e, owner: id}
 				Untrack(func() struct{} { t.build(m); return struct{}{} })
 				if len(m.items) == 0 {
-					return false
+					return m.nothing
 				}
 				t.openAt(p, keys)
 				return true

@@ -597,3 +597,21 @@ func TestBlockHook(t *testing.T) {
 		t.Errorf("Block asked again for an unchanged quote: %q", asked)
 	}
 }
+
+// TestLinkMenuNothing checks that a link whose LinkMenu says m.Nothing opens
+// no menu, its text's neither, and is asked once.
+func TestLinkMenuNothing(t *testing.T) {
+	asked := 0
+	tt := ui.NewTester(func() {
+		View("See [plan.md](file:///proj/plan.md).", &Options{LinkMenu: func(m *ui.Menu, _ string) { asked++; m.Nothing() }})
+	}, 600, 400)
+	tt.Advance(time.Second)
+	link, ok := tt.AccessByRole(ui.RoleLink, "plan.md")
+	if !ok {
+		t.Fatal("no link")
+	}
+	tt.RightClickAt(link.Bounds.Center())
+	if menu := tt.Menu(); len(menu) != 0 || asked != 1 {
+		t.Errorf("menu %q, asked %d times", menu, asked)
+	}
+}

@@ -375,8 +375,8 @@ func TestDisabledToggleMidGesture(t *testing.T) {
 	tt.FingerUp(Point{50, 50})
 }
 
-// A finger drag whose hit leaf sits inside a disabled middle does not
-// pass through it to a DragAxis candidate around it.
+// A drag by a finger that lands on what is disabled is one of what is around
+// it, as a scroll is: a page swiped back goes along from a disabled button too.
 func TestDisabledDragAlongPassThrough(t *testing.T) {
 	moves, presses := 0, 0
 	tt := NewTester(func() {
@@ -396,8 +396,8 @@ func TestDisabledDragAlongPassThrough(t *testing.T) {
 	tt.FingerDown(Point{100, 100})
 	tt.FingerMove(Point{100, 40})
 	tt.Frame()
-	if presses != 0 || moves != 0 {
-		t.Errorf("a finger drag through a disabled middle: %d presses, %d moves", presses, moves)
+	if presses != 1 || moves == 0 {
+		t.Errorf("a finger drag over a disabled middle: %d presses, %d moves", presses, moves)
 	}
 	tt.FingerUp(Point{100, 40})
 }

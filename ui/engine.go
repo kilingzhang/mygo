@@ -466,8 +466,11 @@ type engine struct {
 	rtl  bool
 	dirs int
 	// instant says the changes until the next frame is laid out go to
-	// their targets at once (Context.DisableAnimations).
-	instant bool
+	// their targets at once (Context.DisableAnimations), and still that all
+	// do, until told otherwise (Context.SetAnimations).
+	instant, still bool
+	// frames counts those presented.
+	frames uint64
 	// themeFades are the elements whose colors the theme's change began
 	// cross-fading since the last frame, which DisableAnimations settles.
 	themeFades []nodeID
@@ -825,8 +828,13 @@ type toucher interface {
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)
+	// lands ends the fling of container id, which the app scrolls.
+	lands(id nodeID)
 	// holds reports whether a finger holds container id, panning it.
 	holds(id nodeID) bool
+	// moves reports whether a finger, its fling or the spring back from past
+	// its end scrolls container id.
+	moves(id nodeID) bool
 	// surface reads what the window's surface tells of a touch screen:
 	// its insets. lowMemory lets go of what the next frames make again.
 	surface(s platform.Surface)
@@ -1198,7 +1206,7 @@ func (e *engine) frame(now time.Time) {
 		}
 		e.updateTextInput()
 		// DisableAnimations lasts until the next frame, this one.
-		e.instant = false
+		e.instant = e.still
 		e.themeFades = e.themeFades[:0]
 		return
 	}
@@ -1248,7 +1256,7 @@ func (e *engine) frame(now time.Time) {
 		// It scrolled to the current match.
 		e.layout()
 	}
-	e.instant = false
+	e.instant = e.still
 	e.themeFades = e.themeFades[:0]
 	// Whether the frame found what is under the pointer before painting,
 	// and how many bindings had run by then.
@@ -1281,6 +1289,7 @@ func (e *engine) frame(now time.Time) {
 		fn()
 	}
 	e.host.present(e.prev)
+	e.frames++
 	e.fstats.lap(phasePresent)
 	if len(e.framed) > 0 || e.tracks != nil {
 		// What the frame showed, as sizes (Element.Size) and scroll
@@ -1688,6 +1697,11 @@ func (c *Context) Now() time.Time {
 	}
 	return c.e.clock()
 }
+
+// Frames counts the frames the window presented. It tells what is made again
+// at once, as when a view is made anew and the rows of a list in it follow as
+// it is laid out, from what comes back later. It is not tracked.
+func (c *Context) Frames() uint64 { return c.e.frames }
 
 // add makes a node of kind k into the element being made.
 func (c *Context) add(k kind) Element {
@@ -2410,7 +2424,8 @@ func (el Element) Baseline(y float32) Element {
 // KeepFocus leaves the keyboard focus where it is while the element, or
 // what is inside it, is pressed: the popups and bars of a control that
 // keeps typing while the user picks in them, as a field's toolbar whose
-// buttons act on its text, or the completions of an editor.
+// buttons act on its text, or the completions of an editor. A text input
+// inside it takes the focus all the same.
 func (el Element) KeepFocus() Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).keepFocusIn = true

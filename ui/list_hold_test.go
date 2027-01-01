@@ -45,6 +45,16 @@ func TestListHoldRow(t *testing.T) {
 	if r, _ := rowBox(l, 6); r.Y != r6.Y {
 		t.Fatalf("row 6, between, went from %v to %v", r6.Y, r.Y)
 	}
+	// At the top it does too with HoldAtTop.
+	l.ScrollTo(0, style.Start)
+	l.HoldAtTop()
+	tt.Frame()
+	r8, _ = rowBox(l, 8)
+	grow.Set(140)
+	tt.Frame()
+	if r, _ := rowBox(l, 8); r.Y != r8.Y {
+		t.Fatalf("row 8, held from the top, went from %v to %v", r8.Y, r.Y)
+	}
 	// Holding none, the first row in view stays.
 	hold = -1
 	tt.Frame()

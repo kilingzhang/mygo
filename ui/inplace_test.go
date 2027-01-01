@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -380,5 +381,118 @@ func TestInPlaceKeepsFocusByKey(t *testing.T) {
 	}
 	if got := strings.Join(heard, " "); got != "0 true 1 true 2 true" {
 		t.Errorf("the fields heard %q", got)
+	}
+}
+
+// A text input whose focus is bound keeps it, with its caret and how far it
+// is scrolled, and its signal never says it went.
+func TestInPlaceKeepsABoundFocus(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		look, text, in := NewSignal(0), NewSignal(strings.Repeat("line\n", 20)), NewSignal(false)
+		var heard []bool
+		var box *TextAreaElement
+		tt := NewTester(func() {
+			Watch(in.Get, func(now, _ bool) { heard = append(heard, now) })
+			InPlaceOn(look.Get, func(int) {
+				bound := in
+				if own {
+					// Made anew with the part, as one of a record's fields.
+					bound = NewSignal(in.Peek())
+					Watch(bound.Get, func(now, _ bool) { in.Set(now) })
+				}
+				TextInputBase(NewSignal("")).Style(style.Width(80), style.Height(20))
+				box = TextAreaBase(text)
+				box.FocusBind(bound, true).Style(style.Width(80), style.Height(50))
+			})
+		}, 300, 300)
+		tt.ClickAt(Point{10, 30})
+		tt.Key(Cmd, KeyDown)
+		tt.Type("a")
+		tt.Frame()
+		_, before := box.TextAnchorCaret()
+		at := tt.Image()
+		look.Set(1)
+		tt.Frame()
+		tt.Frame()
+		if _, now := box.TextAnchorCaret(); now != before || !in.Peek() {
+			t.Errorf("own %v: the caret is at %d, was %d; bound %v", own, now, before, in.Peek())
+		}
+		if !bytes.Equal(at.Pix, tt.Image().Pix) {
+			t.Errorf("own %v: it shows something else", own)
+		}
+		tt.Type("b")
+		if !strings.HasSuffix(text.Peek(), "ab") {
+			t.Errorf("own %v: typed %q", own, text.Peek())
+		}
+		if fmt.Sprint(heard) != "[false true]" {
+			t.Errorf("own %v: the signal said %v", own, heard)
+		}
+	}
+}
+
+// A finger that drags a slider in a page over the part keeps it: the part is
+// made anew once the finger lets go.
+func TestInPlaceWaitsForADragInALayer(t *testing.T) {
+	value, made, open := NewSignal(0.0), 0, NewSignal(true)
+	tt := NewTester(func() {
+		InPlaceOn(func() float64 { return value.Get() }, func(float64) {
+			made++
+			Box().Style(style.Width(200), style.Height(200)).Children(func() {
+				Show(open.Get, func() {
+					Overlay(func() {
+						StepSlider(value, 0, 10, 1).Label("Size").Style(style.Width(200))
+					})
+				})
+			})
+		})
+	}, 200, 200)
+	at, ok := tt.AccessByRole(RoleSlider, "Size")
+	if !ok {
+		t.Fatal("no slider")
+	}
+	y := at.Bounds.Y + 10
+	tt.FingerDown(Point{X: 10, Y: y})
+	before := value.Peek()
+	for x := float32(10); x <= 190; x += 20 {
+		tt.FingerMove(Point{X: x, Y: y})
+		tt.Frame()
+		if value.Peek() < before {
+			t.Fatalf("at %v the value fell from %v to %v", x, before, value.Peek())
+		}
+		before = value.Peek()
+	}
+	if made != 1 {
+		t.Errorf("made %d times under the finger", made)
+	}
+	tt.FingerUp(Point{X: 190, Y: y})
+	tt.Frame()
+	if made != 2 || value.Peek() < 9 {
+		t.Errorf("after the drag: made %d times, at %v", made, value.Peek())
+	}
+}
+
+// A dialog that a row of a list opened stays as it is while the list is made
+// anew, though its rows come with the next layout.
+func TestInPlaceKeepsADialogOfARow(t *testing.T) {
+	version, open := NewSignal(0), NewSignal(true)
+	tt := NewTester(func() {
+		InPlaceOn(version.Get, func(int) {
+			List(func() []int { return []int{1} }, func(i int) int { return i }, func(int, ListRow) {
+				Box().Style(style.Width(200), style.Height(40))
+				DialogBase(open, func(_, panel Element) {
+					panel.Style(Animate(&Transition{Animation: Animation{Duration: time.Second}, Position: true}), style.Enter(style.Y(200)), style.Exit(style.Y(200)))
+					Text("Delete it?")
+				})
+			}).Style(style.Width(200), style.Height(200))
+		})
+	}, 300, 300)
+	tt.Advance(2 * time.Second)
+	was, _ := tt.Find("Delete it?")
+	version.Set(1)
+	for range 3 {
+		tt.Frame()
+		if now, ok := tt.Find("Delete it?"); !ok || now != was || len(tt.e.layers) != 1 {
+			t.Fatalf("the dialog shows at %v, before at %v, %d layers", now, was, len(tt.e.layers))
+		}
 	}
 }

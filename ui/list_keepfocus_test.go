@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -69,5 +70,32 @@ func TestListKeepFocusWritesNothing(t *testing.T) {
 	}, 200, 200)
 	if w := tt.OwnedWrites(); len(w) > 0 {
 		t.Errorf("writes while the view is made: %v", w)
+	}
+}
+
+// A Passive list leaves presses to the button it is in, and still scrolls.
+func TestPassiveListLeavesPressesToWhatHoldsIt(t *testing.T) {
+	clicks := 0
+	var scroll ScrollState
+	tt := NewTester(func() {
+		ButtonBase().Label("Card").Style(style.Width(200), style.Height(100), style.Direction(style.Vertical)).OnClick(func() { clicks++ }).Children(func() {
+			List(ints(50), self, func(i int, _ ListRow) { Textf("row %d", i) }).RowHeight(20).Passive().TrackScroll(&scroll).
+				Style(style.Width(200), style.Height(100))
+		})
+	}, 200, 100)
+	tt.Frame()
+	tt.ClickAt(Point{X: 20, Y: 30})
+	if clicks != 1 {
+		t.Errorf("a press on a row pressed the card %d times", clicks)
+	}
+	tt.Scroll(Point{X: 20, Y: 30}, 0, 60)
+	tt.Advance(300 * time.Millisecond)
+	if scroll.Y() == 0 {
+		t.Error("the list does not scroll")
+	}
+	for _, a := range tt.AccessAll() {
+		if a.Role == RoleList && a.Focusable {
+			t.Error("the list is focusable")
+		}
 	}
 }

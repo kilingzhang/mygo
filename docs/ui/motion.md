@@ -573,7 +573,8 @@ rather than `Draw`.
 `c.DisableAnimations()` has the changes made until the next frame go to
 their targets at once, as SwiftUI's `disablesAnimations`: for a change
 that should not show as motion, as restoring a window's state or jumping
-to a search result. `Animation.Oklab` mixes colors on the way in Oklab
+to a search result. `c.SetAnimations(false)` has all changes show so until
+`c.SetAnimations(true)`, for an app's own setting. `Animation.Oklab` mixes colors on the way in Oklab
 rather than sRGB, so the midpoints of two saturated colors keep their
 lightness.
 

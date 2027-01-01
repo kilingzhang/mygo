@@ -302,9 +302,11 @@ type virtual[T any, K comparable] struct {
 	keep func() []int
 	// hold, when set, names a point of a row the view keeps where it is
 	// as rows above it change height (HoldRow), and held is where the
-	// last layout left it.
-	hold func() (int, float32, bool)
-	held *heldPoint[K]
+	// last layout left it. holdTop has it do so at the view's top too
+	// (HoldAtTop).
+	hold    func() (int, float32, bool)
+	held    *heldPoint[K]
+	holdTop bool
 	// header reports whether row i heads a section (Header): the header
 	// of the section at the top stays there, stuck, while its rows
 	// scroll under it, until the next header pushes it away.
@@ -1932,11 +1934,17 @@ func (v *virtual[T, K]) stageRoom(h float32) float32 {
 	}
 	room := v.h + into - h
 	for j := v.n - 2; j >= i && room > 0; j-- {
-		// Measured only: what is placed is up to the layout.
 		pass := v.pass - 1
 		if r := v.rows[v.keyOf(v.at(j))]; r != nil {
-			pass = r.pass
+			if pass = r.pass; pass == v.pass {
+				// Placed by this layout, at the height it had then: what is
+				// in it may have another by now, which the next layout gives
+				// it, as content that opens does.
+				room -= float32(v.height(j)) + v.gap
+				continue
+			}
 		}
+		// Measured only: what is placed is up to the layout.
 		if r := v.row(j); r != nil {
 			room -= v.size(r) + v.gap
 			r.pass = pass
@@ -3064,10 +3072,10 @@ func (v *virtual[T, K]) noteHeld(t float32) {
 // keepHeld puts the view's anchor where the point held stays where the
 // last layout left it, with the rows above it as they now measure: unless
 // the view scrolled since, the point is another's, or the view is at the
-// top, which stays.
+// top, which stays unless holdTop is set.
 func (v *virtual[T, K]) keepHeld() {
 	h := v.held
-	if v.n == 0 || v.anchor == 0 && v.off <= 0 || v.off != h.off || v.keyOf(v.at(v.anchor)) != h.anchorKey {
+	if v.n == 0 || !v.holdTop && v.anchor == 0 && v.off <= 0 || v.off != h.off || v.keyOf(v.at(v.anchor)) != h.anchorKey {
 		return
 	}
 	i, _, ok := v.hold()

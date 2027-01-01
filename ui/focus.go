@@ -248,13 +248,19 @@ func (el Element) FocusBind[T comparable](sig *Signal[T], value T) Element {
 			b.owner.Dispose()
 			delete(e.more().focusBinds, sig)
 			var zero T
-			if !b.pending && value != zero && sig.Peek() == value {
-				e.handle(func() {
-					if sig.Peek() == value {
-						sig.Set(zero)
-					}
-				})
+			if b.pending || value == zero || sig.Peek() != value {
+				return
 			}
+			gone := func() {
+				if sig.Peek() == value {
+					e.handle(func() { sig.Set(zero) })
+				}
+			}
+			if st := e.more(); st.handing > 0 {
+				st.unbound = append(st.unbound, gone)
+				return
+			}
+			gone()
 		}
 	})
 	if b.pending {
@@ -361,6 +367,9 @@ func (b *focusBinding[T]) memberOf(id nodeID) *focusMember[T] {
 // once it shows and takes it.
 func (b *focusBinding[T]) request() {
 	e := b.e
+	if t := e.takes; t != nil && !t.keeps && e.replaced(e.focused) {
+		return // It waits for the focus to go over to what takes over from it.
+	}
 	want := b.sig.Peek()
 	for _, m := range b.members {
 		if m.value != want || e.replaced(m.el.node()) {
@@ -381,7 +390,7 @@ func (b *focusBinding[T]) request() {
 // moved sets the signal to the value of the element the focus moved
 // into, the zero value outside them, unless a request waits.
 func (b *focusBinding[T]) moved(to nodeID) {
-	if b.pending {
+	if b.pending || b.e.more().handing > 0 {
 		return
 	}
 	var v T
@@ -394,6 +403,28 @@ func (b *focusBinding[T]) moved(to nodeID) {
 	b.setting = true
 	b.e.handle(func() { b.sig.Set(v) })
 	b.setting = false
+}
+
+// handed ends the time a part made anew in place hands the focus on, in
+// which the bound signals say it stays: they are told where it is now.
+func (e *engine) handed() {
+	st := e.more()
+	if st.handing--; st.handing > 0 {
+		return
+	}
+	gone := st.unbound
+	st.unbound = nil
+	if e.focused == 0 {
+		for _, fn := range gone {
+			fn()
+		}
+	}
+	for _, b := range st.focusBinds {
+		b.(focusBinder).retry()
+	}
+	for _, b := range st.focusBinds {
+		b.(focusBinder).moved(e.focused)
+	}
 }
 
 // OnFocusLeave runs fn as the keyboard focus leaves the element: it was

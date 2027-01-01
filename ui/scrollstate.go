@@ -2,7 +2,10 @@ package ui
 
 import (
 	"math"
+	"slices"
+	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 )
 
@@ -19,9 +22,10 @@ import (
 // The zero value is a container scrolled to its start as well, for a field
 // of the app's own state. A state in use must not be copied.
 type ScrollState struct {
-	// place, scrolling and target are made when first used (signals).
+	// place, scrolling, active and target are made when first used (signals).
 	place     *reactive.Signal[scrollPlace]
 	scrolling *reactive.Signal[bool]
+	active    *reactive.Signal[bool]
 	// target is where the last ScrollTo goes, while it waits for the
 	// container's layout or glides there (Target).
 	target *reactive.Signal[scrollTarget]
@@ -71,6 +75,7 @@ func (s *ScrollState) signals() *ScrollState {
 	if s.place == nil {
 		s.place = reactive.NewSignal(scrollPlace{})
 		s.scrolling = reactive.NewSignal(false)
+		s.active = reactive.NewSignal(false)
 		// ScrollTo may be called as a view builds, as it was before it
 		// kept its target.
 		s.target = reactive.NewSignal(scrollTarget{}).OwnedWrite()
@@ -96,6 +101,12 @@ func (s *ScrollState) MaxY() float32 { return s.signals().place.Get().maxY }
 
 // Scrolling reports whether a ScrollTo with an Animation is on its way.
 func (s *ScrollState) Scrolling() bool { return s.signals().scrolling.Get() }
+
+// Active reports whether the container scrolls in any way: as Scrolling
+// says, and by a wheel's glide, a drag of its scroll bar, a finger and its
+// fling, a touchpad and its momentum, and as its content springs back from
+// past its end. What changes the content may wait for it to rest.
+func (s *ScrollState) Active() bool { return s.signals().active.Get() }
 
 // Target returns where the last ScrollTo goes, as it asked, while it is
 // on its way: while it waits for the container to lay out, as on a page
@@ -162,14 +173,89 @@ func (el Element) TrackScroll(s *ScrollState) Element {
 // scrollSyncer is what the frame calls of the ScrollStates bound in a
 // window, nil until TrackScroll.
 type scrollSyncer interface {
+	// scrolled and gesture tell of a container that the wheel or a touchpad
+	// scrolled, and of a touchpad's gesture that went by.
+	scrolled(id nodeID)
+	gesture(phase platform.ScrollPhase, momentum bool)
 	sync(presented bool)
 	cancelAnimation(id nodeID)
+	supersede(id nodeID)
 }
 
 // scrollTracks are the ScrollStates bound to containers of a window.
 type scrollTracks struct {
 	e      *engine
 	states []*ScrollState
+	// last is the container scrolled last, and pad the one that a touchpad's
+	// gesture scrolls, until padTill where its fingers lifted.
+	last, pad nodeID
+	padTill   time.Time
+	// look looks again whether the states' containers scroll, while one does:
+	// how each way of scrolling ends is its own affair.
+	look func()
+}
+
+const (
+	// padRests is how long after the last of its momentum, or after its
+	// fingers lifted, a touchpad's gesture counts as over: momentum comes
+	// with each frame, and no event tells of its end.
+	padRests = 100 * time.Millisecond
+	// activeLooks is how often a container that scrolls is looked at again.
+	activeLooks = 50 * time.Millisecond
+)
+
+func (t *scrollTracks) scrolled(id nodeID) { t.last = id }
+
+func (t *scrollTracks) gesture(phase platform.ScrollPhase, momentum bool) {
+	if phase == platform.ScrollBegan {
+		t.pad = 0
+	}
+	if pad := t.e.trackpad; t.last == 0 && pad != nil {
+		t.last = pad.target // pulled past its end
+	}
+	if t.last != 0 {
+		t.pad = t.last
+	}
+	t.last, t.padTill = 0, time.Time{}
+	if momentum || phase == platform.ScrollEnded || phase == platform.ScrollCanceled {
+		t.padTill = t.e.clock().Add(padRests)
+	}
+	t.refresh()
+}
+
+// refresh tells the states whether their containers scroll.
+func (t *scrollTracks) refresh() {
+	if t.pad != 0 && !t.padTill.IsZero() && !t.e.clock().Before(t.padTill) {
+		t.pad = 0
+	}
+	any := false
+	for _, s := range t.states {
+		id := s.el.node()
+		if id == 0 || s.el.c.e != t.e {
+			continue
+		}
+		on := t.active(id)
+		any = any || on
+		s.active.Set(on)
+	}
+	if any && t.look == nil {
+		t.look = t.e.schedule(activeLooks, func() {
+			t.look = nil
+			t.refresh()
+		})
+	}
+}
+
+func (t *scrollTracks) active(id nodeID) bool {
+	e := t.e
+	return id == t.pad || id == e.barDrag.id || e.glides(id) || e.touch != nil && e.touch.moves(id) ||
+		slices.ContainsFunc(e.wheels, func(g wheelGlide) bool { return g.id == id })
+}
+
+// glides reports whether an animation scrolls id.
+func (e *engine) glides(id nodeID) bool {
+	m := e.ext[id].more.motion
+	return e.n(id).flags&flagMoving != 0 && m != nil && m.tracks[propScroll] != nil
 }
 
 // cancelAnimation leaves instant requests and restored positions alone.
@@ -178,6 +264,23 @@ func (t *scrollTracks) cancelAnimation(id nodeID) {
 		if s.want && len(s.wantA) != 0 && s.el.node() == id && s.el.c.e == t.e {
 			s.want, s.wantA = false, nil
 		}
+	}
+}
+
+// supersede drops what a state still waits to scroll id to, as the place it
+// kept from before: the app scrolled the container to one of its rows since.
+func (t *scrollTracks) supersede(id nodeID) {
+	for _, s := range t.states {
+		if s.want && s.el.node() == id && s.el.c.e == t.e {
+			s.want, s.wantA, s.wantRow = false, nil, false
+		}
+	}
+}
+
+// scrolledToRow tells the ScrollStates that the app scrolls id to a row.
+func (e *engine) scrolledToRow(id nodeID) {
+	if e.tracks != nil {
+		e.tracks.supersede(id)
 	}
 }
 
@@ -212,6 +315,9 @@ func (t *scrollTracks) sync(presented bool) {
 	}
 	clear(t.states[len(kept):])
 	t.states = kept
+	if presented {
+		t.refresh()
+	}
 }
 
 // unbind lets go of the containers of the window's states, as it closes:
@@ -224,6 +330,10 @@ func (t *scrollTracks) unbind() {
 		}
 	}
 	t.states = nil
+	if t.look != nil {
+		t.look()
+		t.look = nil
+	}
 }
 
 // limits returns how far id scrolls, its offset and how far it goes,
@@ -262,6 +372,9 @@ func (s *ScrollState) apply(e *engine, id nodeID) {
 	}
 	a := s.wantA
 	s.want, s.wantA = false, nil
+	if e.touch != nil {
+		e.touch.lands(id)
+	}
 	e.scrollToAt(id, x, y, a)
 	if virtualList(e.x(id)) != nil && len(a) == 0 {
 		// Its rows are placed anew where it scrolled to.
@@ -281,8 +394,7 @@ func (s *ScrollState) write(e *engine, id nodeID) {
 	} else {
 		s.row = rowPlace{}
 	}
-	m := e.ext[id].more.motion
-	moving := e.n(id).flags&flagMoving != 0 && m != nil && m.tracks[propScroll] != nil
+	moving := e.glides(id)
 	reactive.Batch(func() {
 		s.place.Set(scrollPlace{x, y, maxX, maxY})
 		s.scrolling.Set(moving)

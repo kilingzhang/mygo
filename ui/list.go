@@ -985,6 +985,7 @@ func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
 //	list.ScrollTo(0, s.Start, ui.Smooth) // back to the top
 func (l *ListElement[T, K]) ScrollTo(i int, align style.Alignment, a ...Animation) {
 	if l.Valid() {
+		l.v.e.scrolledToRow(l.id)
 		l.v.glideTo(i, align, a)
 	}
 }
@@ -997,6 +998,7 @@ func (l *ListElement[T, K]) Reveal(i int, y, h float32) {
 	if l.Valid() {
 		v := l.v
 		v.held = nil
+		v.e.scrolledToRow(v.id)
 		v.takeOver()
 		v.want, v.wantPart, v.wantY, v.wantH, v.wantFrames = i, true, y, h, 0
 		v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
@@ -1052,6 +1054,13 @@ func (l *ListElement[T, K]) Keep(rows func() []int) *ListElement[T, K] {
 // into it, as the start of the paragraph at the top.
 func (l *ListElement[T, K]) HoldRow(fn func() (i int, y float32, ok bool)) *ListElement[T, K] {
 	l.v.hold = fn
+	return l
+}
+
+// HoldAtTop has HoldRow hold its point also while the view is scrolled to its
+// top, as a chat does for what is read there while more of it loads in above.
+func (l *ListElement[T, K]) HoldAtTop() *ListElement[T, K] {
+	l.v.holdTop = true
 	return l
 }
 
@@ -1161,6 +1170,13 @@ func (l *ListElement[T, K]) RowAt(y float32) int {
 	return l.rowAt(l.c.e.absRect(l.id).Y + y)
 }
 
+// RowTop returns how far below the top of the first row that of row i is, made
+// or not: with what the rows in between measured when they were last laid out,
+// and the estimate for those that never were.
+func (l *ListElement[T, K]) RowTop(i int) float32 {
+	return float32(l.v.top(max(0, min(i, l.v.n))))
+}
+
 // HoldPlace keeps a list following its end (FollowEnd) where it is in its
 // next layout, rather than following the end, as a fold opening in the
 // last message of a chat does, for the line clicked to stay under the
@@ -1194,6 +1210,7 @@ func (l *ListElement[T, K]) ScrollToEnd() {
 	}
 	v := l.v
 	v.following, v.lagFrom = true, 0
+	v.e.scrolledToRow(l.id)
 	v.show(v.n-1, style.End)
 	// The end as the rows are next placed, rows added since included.
 	v.wantEnd = true
