@@ -1455,6 +1455,10 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.columns(w, gapX)
 	}
 	before := v.content
+	read, reads := readPart{}, false
+	if w != v.w {
+		read, reads = v.reading()
+	}
 	v.w, v.h, v.gap = w, h, gapY
 	if v.spaced > 0 {
 		v.fixed = v.spaced * e.spacingOf(v.id)
@@ -1529,6 +1533,8 @@ func (v *virtual[T, K]) layout(full bool) {
 	v.off = max(v.off, 0)
 	if v.held != nil {
 		v.keepHeld()
+	} else if reads {
+		v.keepRead(read)
 	}
 	// pinned says the view glides to its end, the bottom of the last row
 	// showing at bottomAt.
