@@ -223,3 +223,22 @@ func TestListStageBelowTheTop(t *testing.T) {
 	}
 	checkRows(t, l)
 }
+
+// A list held back at its end goes on following it after that.
+func TestListFollowsAfterAPause(t *testing.T) {
+	items, follows := NewSignalFunc(ints(50), nil), false
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, textRow).RowHeight(20).FollowEnd().FollowWhile(func() bool { return follows })
+	}, 300, 400)
+	l.ScrollToEnd()
+	tt.Frame()
+	items.Set(append(ints(49), 60)) // laid out again while it is held back
+	tt.Frame()
+	follows = true
+	items.Set(ints(60))
+	tt.Frame()
+	if !l.AtEnd() {
+		t.Fatal("it does not go on")
+	}
+}

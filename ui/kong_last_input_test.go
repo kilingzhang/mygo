@@ -22,7 +22,7 @@ func TestLastInput(t *testing.T) {
 		t.Error("it tells of input before there was any")
 	}
 	for name, do := range map[string]func(){
-		"a move":   func() { tt.MoveTo(Point{X: 20, Y: 90}) },
+		"a move":   func() { tt.MoveTo(Point{X: 30, Y: 90}) },
 		"a press":  func() { tt.ClickAt(Point{X: 20, Y: 10}) },
 		"a scroll": func() { tt.Scroll(Point{X: 20, Y: 90}, 0, 20) },
 		"a key":    func() { tt.Key(0, KeyDown) },

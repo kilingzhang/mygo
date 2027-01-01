@@ -280,6 +280,9 @@ type virtual[T any, K comparable] struct {
 	// (FollowWhile), and glideWhen whether what changes at the end now glides
 	// (FollowAnimation).
 	followWhile, glideWhen func() bool
+	// paused says that the last layout showed the end while followWhile held
+	// the list back: it goes on once it may.
+	paused bool
 	// going says the list is to glide to its end (GlideToEnd) from where row
 	// goRow, of goKey, showed: goY below the top of the view. The layouts of
 	// the frame it starts in, goAt, all start from there.
@@ -1742,7 +1745,10 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.follow && (v.userMoved || v.lagFrom == 0) {
 		// Scrolled away from the end, it stops following it; back to it,
 		// it follows again.
-		v.following = v.atEnd && !v.staged() && (v.followWhile == nil || v.followWhile())
+		v.following, v.paused = v.atEnd && !v.staged(), false
+		if v.following && v.followWhile != nil && !v.followWhile() {
+			v.following, v.paused = false, true
+		}
 		if v.userMoved {
 			v.lagFrom = 0
 		}
@@ -1811,6 +1817,9 @@ func (v *virtual[T, K]) layout(full bool) {
 // it are above the view, and what changes there moves the content and
 // that row alike, so it does not glide.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
+	if v.paused && v.followWhile() {
+		v.following, v.paused = true, false
+	}
 	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 || v.followWhile != nil && !v.followWhile() {
 		v.ends.seen, v.going = false, false
 		return 0
