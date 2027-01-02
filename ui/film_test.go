@@ -12,14 +12,16 @@ import (
 // filmGPU is a GPU renderer that plays films, and keeps what it was given.
 type filmGPU struct {
 	testGPU
-	off   bool
-	films []*scene.Film
+	off         bool
+	films       []*scene.Film
+	scale, zoom float32
 }
 
 func (g *filmGPU) PlaysFilms() bool { return !g.off }
 
 func (g *filmGPU) Render(s *scene.Scene) error {
 	g.films = append(g.films[:0], s.Films...)
+	g.scale, g.zoom = s.Scale, s.Zoom
 	return g.testGPU.Render(s)
 }
 

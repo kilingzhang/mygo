@@ -251,6 +251,8 @@ type filmPart struct {
 	pix  []byte
 	done int
 	film *scene.Film
+	// scale is that of the scene film was drawn for.
+	scale float32
 }
 
 // filmsOf returns the films of e.
@@ -411,7 +413,7 @@ func (fs *films) goOn(f *filmPart, s, drawn *scene.Scene, bounds []image.Rectang
 	}
 	switch {
 	case !same:
-		if f.film != nil && !clipped && whole && (f.rested || !f.loop.sweep) {
+		if f.film != nil && f.scale == s.Scale && !clipped && whole && (f.rested || !f.loop.sweep) {
 			// One frame more, for the drawing to paint itself again.
 			s.Films = append(s.Films, f.film.At(rect))
 		}
@@ -553,7 +555,7 @@ func (fs *films) drawFilm(f *filmPart, s *scene.Scene, at int32, bounds []image.
 	if f.loop.sweep {
 		f.sweeps(film)
 	}
-	f.film = film
+	f.film, f.scale = film, s.Scale
 }
 
 // fits reports whether the pixels of f take no more room than a film may.

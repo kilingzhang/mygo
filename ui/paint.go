@@ -93,7 +93,7 @@ func (e *engine) paint() {
 		if reuse {
 			cur.KeptFrom = prev.Frame
 		}
-		cur.Scale = s
+		cur.Scale, cur.Zoom = s, e.zoomFactor()
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
 		// The window's background, none where the root's is not opaque:
@@ -387,7 +387,7 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 	cur := e.cur
 	e.text.BeginFrame()
 	cur.Reset(pw, ph, prev.Background)
-	cur.Scale = s
+	cur.Scale, cur.Zoom = s, e.zoomFactor()
 	cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 	cur.Text = e.text.TextParams()
 	p := &e.painter

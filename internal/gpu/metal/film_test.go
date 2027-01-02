@@ -246,3 +246,23 @@ func TestSweepsShowTheirLight(t *testing.T) {
 		}
 	}
 }
+
+// The films of zoomed content lie over the pixels they stand for: the layer's
+// scale is the screen's, whatever the zoom.
+func TestFilmsOfZoomedContentLieOverTheirPixels(t *testing.T) {
+	r := filmWindow(t, false)
+	s := filmScene()
+	s.Scale, s.Zoom = 2*1.05, 1.05
+	draw(t, r, s, false, "the first frame")
+	if !r.PlaysFilms() {
+		t.Fatal("the window plays no films")
+	}
+	s.Films = []*scene.Film{testFilm(image.Rect(300, 420, 360, 450), 14, 3)}
+	draw(t, r, s, true, "a film starting")
+	got, want := msgRect(r.films.shown[0].layer, sel("frame")), cgRect{150, 210, 30, 15}
+	for _, d := range []float64{got.X - want.X, got.Y - want.Y, got.W - want.W, got.H - want.H} {
+		if math.Abs(d) > .01 {
+			t.Fatalf("the film lies at %v, want %v", got, want)
+		}
+	}
+}
